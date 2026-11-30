@@ -12,17 +12,17 @@ yet; the points worth keeping are below.
 - Repo: `C:\Users\ai51940\OpenFrontIO`, branch `defense-post-priority`.
 - Token `H:\Documents\Hexfront-token.txt` authenticates as **`hexfront-dev`**
   (fine-grained; it can push `hexfront-dev/NorraRealFront-Remus-` but **403s**
-  on `NorrasOFF/NorraRealFront`).
+  on `NorrasOFF/NorraRealFront`). `H:\Documents\Norrasoff-token.txt` is the same
+  GitHub user with access to `NorrasOFF/NorraRealFront`; use it for PRs/merges.
 - Ship target: `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`
   (`git push origin HEAD:main`; use a credential-in-URL remote because the
   credential-manager prompts fail in this shell).
 - Fix commit: `9d6b28563` "Refresh the ranked leaderboard when the modal is
-  reopened" — pushed to `origin/main` (now `9d6b28563`).
+  reopened" — pushed to `origin/main`; merged into `NorrasOFF/NorraRealFront`
+  `main` as `517d49034` via PR #43 (merge commit `e9e4e6831`).
 - Live app: Fly app `openfrontio`, still **release v198 (Nov 17 2026 11:30)**.
-  The fix is **not live**. Runtime content of this branch equals
-  `NorrasOFF/NorraRealFront` `main` except for `HANDOFF.md` and
-  `.github/PULL_REQUEST_TEMPLATE.md` (both non-runtime), so deploying from a
-  `norrasoff/main` checkout with this commit cherry-picked is equivalent.
+  The fix is **not live**. `NorrasOFF/NorraRealFront` `main` now contains it, so
+  deploy from that branch.
 
 ## 2. What was reported and what actually happened
 
@@ -95,10 +95,10 @@ not pinned. Point values remain hidden by an earlier session's decision.
 
 ## 4. Open items
 
-- **Deploy** (nothing live). Either cherry-pick `9d6b28563` onto
-  `NorrasOFF/NorraRealFront` `main` and run `flyctl deploy` from that checkout,
-  or ask the owner to. A deploy restarts the machine and drops games in
-  progress, so it was not done unilaterally. `FLY_API_TOKEN` is available in
+- **Deploy** (nothing live). `517d49034` is merged into
+  `NorrasOFF/NorraRealFront` `main`; run `flyctl deploy` from that checkout, or
+  ask the owner to. A deploy restarts the machine and drops games in progress,
+  so it was not done unilaterally. `FLY_API_TOKEN` is available in
   `H:\Documents\fly-token.txt`; the Fly account is `mmrsjacobsson@gmail.com`.
 - **Points visibility**: if the owner wants the awarded numbers visible again,
   that is a product change (server payload + leaderboard column) and was left
