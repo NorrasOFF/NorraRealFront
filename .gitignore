@@ -32,6 +32,9 @@ saves/
 # Local username/password accounts and JWT key (see AUTH_DIR)
 auth-data/
 
+# Club membership roster (contains member email addresses; server-side only)
+club-roster.*
+
 # Locally built Go binary (gen-maps uses `go run .`)
 map-generator/map-generator
 map-generator/map-generator.exe

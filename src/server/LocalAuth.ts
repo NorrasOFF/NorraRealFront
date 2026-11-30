@@ -25,6 +25,12 @@ import {
 } from "../core/ApiSchemas";
 import { uuidToBase64url } from "../core/Base64";
 import { authDataDir } from "./AuthPaths";
+import {
+  clubFormUrl,
+  clubMembersOnly,
+  getClubRoster,
+  isEmailShaped,
+} from "./ClubRoster";
 
 export const LOCAL_REFRESH_COOKIE = "hexfront_refresh";
 export const LOCAL_JWT_TTL_SECONDS = 15 * 60;
@@ -143,6 +149,9 @@ export type LocalAuthFailure = {
     | "invalid_credentials"
     | "invalid_current_password"
     | "invalid_recovery_code"
+    | "invalid_email"
+    | "club_membership_required"
+    | "club_roster_unavailable"
     | "rate_limited"
     | "failed";
 };
@@ -155,6 +164,8 @@ export class LocalAuthError extends Error {
   constructor(
     readonly code: LocalAuthFailure["code"],
     readonly status: number,
+    // Extra public fields for the client (never credentials or roster data).
+    readonly details?: Record<string, string>,
   ) {
     super(code);
   }
@@ -679,7 +690,17 @@ export class LocalAuthStore {
     return { ...(await this.createSession(account)), recoveryCode };
   }
 
-  async login(username: string, password: string): Promise<LocalAuthTokens> {
+  /**
+   * `authorize` runs after the password has been verified but before a session
+   * is created. The club-membership gate uses it so a non-member is refused
+   * without a refresh token ever being issued, and a caller cannot probe the
+   * roster without a valid password.
+   */
+  async login(
+    username: string,
+    password: string,
+    authorize?: () => Promise<void>,
+  ): Promise<LocalAuthTokens> {
     await this.init();
     await this.ensureAccountsFresh();
     const account = this.findByUsername(username.trim());
@@ -689,6 +710,7 @@ export class LocalAuthStore {
     if (!(await verifyPassword(password, account.passwordHash))) {
       throw new LocalAuthError("invalid_credentials", 401);
     }
+    if (authorize) await authorize();
     return this.createSession(account);
   }
 
@@ -930,18 +952,41 @@ export async function initLocalAuth(): Promise<void> {
 
 function sendAuthError(res: Response, error: unknown): void {
   if (error instanceof LocalAuthError) {
-    res.status(error.status).json({ error: error.code });
+    res.status(error.status).json({ error: error.code, ...error.details });
     return;
   }
   console.error("local auth request failed", error);
   res.status(500).json({ error: "failed" });
 }
 
+// Enforced only when CLUB_MEMBERS_ONLY is on. The password must already have
+// been verified; the address is checked transiently and never stored.
+async function assertClubMembership(email: string | undefined): Promise<void> {
+  if (!clubMembersOnly()) return;
+  const value = email?.trim() ?? "";
+  if (!isEmailShaped(value)) {
+    throw new LocalAuthError("invalid_email", 400);
+  }
+  const membership = await getClubRoster().check(value);
+  if (membership === "unavailable") {
+    throw new LocalAuthError("club_roster_unavailable", 503);
+  }
+  if (membership === "not_member") {
+    throw new LocalAuthError("club_membership_required", 403, {
+      formUrl: clubFormUrl(),
+    });
+  }
+}
+
 function credentialsFromBody(
   req: Request,
   res: Response,
-): { username: string; password: string } | null {
-  const body = req.body as { username?: unknown; password?: unknown } | null;
+): { username: string; password: string; email?: string } | null {
+  const body = req.body as {
+    username?: unknown;
+    password?: unknown;
+    email?: unknown;
+  } | null;
   if (
     typeof body?.username !== "string" ||
     typeof body?.password !== "string"
@@ -949,7 +994,15 @@ function credentialsFromBody(
     res.status(400).json({ error: "invalid_request" });
     return null;
   }
-  return { username: body.username, password: body.password };
+  if (body.email !== undefined && typeof body.email !== "string") {
+    res.status(400).json({ error: "invalid_request" });
+    return null;
+  }
+  return {
+    username: body.username,
+    password: body.password,
+    email: typeof body.email === "string" ? body.email : undefined,
+  };
 }
 
 function setRefreshCookie(res: Response, tokens: LocalAuthTokens): void {
@@ -1016,6 +1069,7 @@ export function registerLocalAuthRoutes(app: Express): void {
     const credentials = credentialsFromBody(req, res);
     if (!credentials) return;
     try {
+      await assertClubMembership(credentials.email);
       const tokens = await store.register(
         credentials.username,
         credentials.password,
@@ -1038,6 +1092,7 @@ export function registerLocalAuthRoutes(app: Express): void {
       const tokens = await store.login(
         credentials.username,
         credentials.password,
+        () => assertClubMembership(credentials.email),
       );
       setRefreshCookie(res, tokens);
       res.json({ jwt: tokens.jwt, expiresIn: tokens.expiresIn });

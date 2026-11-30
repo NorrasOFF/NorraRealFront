@@ -74,7 +74,9 @@ export class AccountModal extends BaseModal {
   @state() private loginError: LoginResult | undefined;
   @state() private localUsername = "";
   @state() private localPassword = "";
+  @state() private localEmail = "";
   @state() private localAuthError = "";
+  @state() private localAuthFormUrl = "";
   @state() private localAuthBusy = false;
   // "signin" is the normal form; "reset" is the forgot-password form;
   // "recovery" shows a one-time recovery code after signup/reset.
@@ -937,7 +939,16 @@ export class AccountModal extends BaseModal {
     return html`<div
       class="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200"
     >
-      ${this.localAuthError}
+      <div>${this.localAuthError}</div>
+      ${this.localAuthFormUrl
+        ? html`<a
+            class="mt-3 inline-block font-bold underline decoration-red-300/50 hover:text-white"
+            href=${this.localAuthFormUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            >${translateText("account_modal.local_club_join")}</a
+          >`
+        : nothing}
     </div>`;
   }
 
@@ -960,6 +971,14 @@ export class AccountModal extends BaseModal {
           placeholder=${translateText(
             "account_modal.local_username_placeholder",
           )}
+          class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:ring-2 focus:ring-malibu-blue/50 focus:border-malibu-blue/50 transition-all font-medium hover:bg-white/10"
+        />
+        <input
+          type="email"
+          autocomplete="email"
+          .value=${this.localEmail}
+          @input=${this.handleLocalEmail}
+          placeholder=${translateText("account_modal.local_email_placeholder")}
           class="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-white/20 focus:outline-none focus:ring-2 focus:ring-malibu-blue/50 focus:border-malibu-blue/50 transition-all font-medium hover:bg-white/10"
         />
         <input
@@ -1078,6 +1097,7 @@ export class AccountModal extends BaseModal {
   private openLocalAuthView(view: "signin" | "reset"): void {
     this.localAuthView = view;
     this.localAuthError = "";
+    this.localAuthFormUrl = "";
     this.resetCode = "";
     this.resetPassword = "";
     this.resetPasswordConfirm = "";
@@ -1085,6 +1105,10 @@ export class AccountModal extends BaseModal {
 
   private handleLocalUsername(e: Event) {
     this.localUsername = (e.target as HTMLInputElement).value;
+  }
+
+  private handleLocalEmail(e: Event) {
+    this.localEmail = (e.target as HTMLInputElement).value;
   }
 
   private handleLocalPassword(e: Event) {
@@ -1099,17 +1123,27 @@ export class AccountModal extends BaseModal {
     if (this.localAuthBusy) return;
     this.localAuthBusy = true;
     this.localAuthError = "";
+    this.localAuthFormUrl = "";
     if (mode === "login") {
-      const result = await localLogin(this.localUsername, this.localPassword);
+      const result = await localLogin(
+        this.localUsername,
+        this.localPassword,
+        this.localEmail,
+      );
       if (result.ok) {
         window.location.reload();
         return;
       }
       this.localAuthError = translateText(`account_modal.local_${result.code}`);
+      this.localAuthFormUrl = result.formUrl ?? "";
       this.localAuthBusy = false;
       return;
     }
-    const result = await localRegister(this.localUsername, this.localPassword);
+    const result = await localRegister(
+      this.localUsername,
+      this.localPassword,
+      this.localEmail,
+    );
     if (result.ok) {
       if (result.recoveryCode) {
         this.resetUsername = this.localUsername;
@@ -1123,6 +1157,7 @@ export class AccountModal extends BaseModal {
       return;
     }
     this.localAuthError = translateText(`account_modal.local_${result.code}`);
+    this.localAuthFormUrl = result.formUrl ?? "";
     this.localAuthBusy = false;
   }
 
