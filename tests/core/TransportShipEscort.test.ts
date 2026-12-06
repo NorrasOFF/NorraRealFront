@@ -1,7 +1,6 @@
 import { vi } from "vitest";
 import { SpawnExecution } from "../../src/core/execution/SpawnExecution";
 import { TransportShipExecution } from "../../src/core/execution/TransportShipExecution";
-import { WarshipExecution } from "../../src/core/execution/WarshipExecution";
 import {
   Game,
   MessageType,
@@ -81,13 +80,16 @@ async function buildGame(infiniteGold = true): Promise<BuiltGame> {
   return { game, alpha, beta };
 }
 
-function sendEscort(
+function sendBoat(
   game: Game,
   attacker: Player,
   target: number,
+  escort: boolean,
   troops = 100,
 ) {
-  game.addExecution(new TransportShipExecution(attacker, target, troops, true));
+  game.addExecution(
+    new TransportShipExecution(attacker, target, troops, escort),
+  );
 }
 
 function drainHashes(game: Game, ticks: number): number[] {
@@ -102,25 +104,26 @@ function drainHashes(game: Game, ticks: number): number[] {
 }
 
 describe("escorted naval invasion", () => {
-  test("sends a normal transport plus a warship escort and warns the target", async () => {
+  test("is one transport with a warship hull, and warns the target", async () => {
     const { game, alpha, beta } = await buildGame();
-    sendEscort(game, beta, game.ref(7, 13), 100);
+    sendBoat(game, beta, game.ref(7, 13), true, 100);
 
     const updates = game.executeNextTick();
 
     const transports = beta.units(UnitType.TransportShip);
-    const warships = beta.units(UnitType.Warship);
     expect(transports).toHaveLength(1);
-    expect(warships).toHaveLength(1);
+    // No separate escort unit: the boat itself is the escort.
+    expect(beta.units(UnitType.Warship)).toHaveLength(0);
 
     const transport = transports[0];
     expect(transport.troops()).toBe(100);
-    // The transport carries the standard destination used by the boat attack
-    // UI / motion plan, unlike the old warship-as-boat escort.
     expect(transport.targetTile()).not.toBeUndefined();
+    expect(transport.hasHealth()).toBe(true);
+    expect(transport.maxHealth()).toBe(1000);
+    expect(transport.health()).toBe(1000);
 
     // The defender gets the regular naval-invasion warning, pointing at the
-    // transport (not a warship), with the attacking troop count.
+    // transport, with the attacking troop count.
     const incoming = updates[
       GameUpdateType.UnitIncoming
     ] as UnitIncomingUpdate[];
@@ -134,55 +137,60 @@ describe("escorted naval invasion", () => {
     expect(warning!.message).not.toContain("(0)");
   });
 
-  test("the escort warship moves under its own WarshipExecution", async () => {
+  test("survives several shells and is destroyed with its troops", async () => {
     const { game, beta } = await buildGame();
-    sendEscort(game, beta, game.ref(7, 13), 100);
-    // First tick initialises the invasion and spawns the warship unit; the
-    // second is the transport's first tick, which registers the escort's
-    // WarshipExecution.
-    game.executeNextTick();
+    sendBoat(game, beta, game.ref(7, 13), true, 100);
     game.executeNextTick();
 
-    expect(
-      game
-        .executions()
-        .some((e) => e instanceof WarshipExecution && e.isActive()),
-    ).toBe(true);
+    const transport = beta.units(UnitType.TransportShip)[0];
+    transport.modifyHealth(-300);
+    expect(transport.isActive()).toBe(true);
+    expect(transport.health()).toBe(700);
 
-    const warship = beta.units(UnitType.Warship)[0];
-    const startTile = warship.tile();
-    executeTicks(game, 5);
+    transport.modifyHealth(-700);
+    expect(transport.isActive()).toBe(false);
+    expect(beta.units(UnitType.TransportShip)).toHaveLength(0);
 
-    expect(warship.isActive()).toBe(true);
-    expect(warship.tile()).not.toBe(startTile);
-    // Only a real WarshipExecution moves it; the transport execution never
-    // calls move() on the escort.
-    expect(beta.units(UnitType.TransportShip)[0].tile()).not.toBe(startTile);
+    // The TransportShipExecution notices the lost hull on the next tick and
+    // stops; there is no separate escort left behind.
+    expect(() => game.executeNextTick()).not.toThrow();
   });
 
-  test("charges the warship cost exactly once", async () => {
+  test("ordinary boats keep the one-shot hull", async () => {
+    const { game, beta } = await buildGame();
+    sendBoat(game, beta, game.ref(7, 13), false, 100);
+    game.executeNextTick();
+
+    const transport = beta.units(UnitType.TransportShip)[0];
+    expect(transport.hasHealth()).toBe(false);
+    expect(transport.maxHealth()).toBe(1);
+
+    transport.modifyHealth(-1);
+    expect(transport.isActive()).toBe(false);
+  });
+
+  test("charges the warship hull cost exactly once", async () => {
     const { game, beta } = await buildGame(false);
     beta.addGold(2_000_000n);
 
     const warshipCost = game.unitInfo(UnitType.Warship).cost(game, beta);
     const removeGold = vi.spyOn(beta, "removeGold");
 
-    sendEscort(game, beta, game.ref(7, 13), 100);
+    sendBoat(game, beta, game.ref(7, 13), true, 100);
     game.executeNextTick();
 
     const paid = removeGold.mock.calls.reduce((sum, [gold]) => sum + gold, 0n);
     expect(paid).toBe(warshipCost);
     expect(beta.units(UnitType.TransportShip)).toHaveLength(1);
-    expect(beta.units(UnitType.Warship)).toHaveLength(1);
+    expect(beta.units(UnitType.Warship)).toHaveLength(0);
   });
 
-  test("escort invasion survives a checkpoint and replays identically", async () => {
+  test("the armoured hull survives a checkpoint and replays identically", async () => {
     const { game, beta } = await buildGame();
-    sendEscort(game, beta, game.ref(7, 13), 100);
+    sendBoat(game, beta, game.ref(7, 13), true, 100);
     executeTicks(game, 4);
 
     expect(game.units(UnitType.TransportShip)).toHaveLength(1);
-    expect(game.units(UnitType.Warship)).toHaveLength(1);
 
     const checkpoint = game.checkpoint();
     expect(checkpoint).toBeDefined();
@@ -192,35 +200,10 @@ describe("escorted naval invasion", () => {
     const { game: restored } = await buildGame();
     restored.restoreFromCheckpoint(checkpoint!);
 
-    expect(restored.units(UnitType.TransportShip)).toHaveLength(1);
-    expect(restored.units(UnitType.Warship)).toHaveLength(1);
-
-    const actualHashes = drainHashes(restored, 30);
-    expect(actualHashes).toEqual(expectedHashes);
-  });
-
-  test("a checkpoint taken before the escort execution starts still restores it", async () => {
-    const { game, beta } = await buildGame();
-    sendEscort(game, beta, game.ref(7, 13), 100);
-    // Init tick only: the warship unit exists but its WarshipExecution has not
-    // been registered yet.
-    game.executeNextTick();
-
-    expect(game.units(UnitType.Warship)).toHaveLength(1);
-    expect(
-      game
-        .executions()
-        .some((e) => e instanceof WarshipExecution && e.isActive()),
-    ).toBe(false);
-
-    const checkpoint = game.checkpoint();
-    expect(checkpoint).toBeDefined();
-    const expectedHashes = drainHashes(game, 30);
-    expect(expectedHashes.length).toBeGreaterThan(0);
-
-    const { game: restored } = await buildGame();
-    restored.restoreFromCheckpoint(checkpoint!);
-    expect(restored.units(UnitType.Warship)).toHaveLength(1);
+    const restoredTransport = restored.units(UnitType.TransportShip)[0];
+    expect(restoredTransport).toBeDefined();
+    expect(restoredTransport.hasHealth()).toBe(true);
+    expect(restoredTransport.maxHealth()).toBe(1000);
 
     const actualHashes = drainHashes(restored, 30);
     expect(actualHashes).toEqual(expectedHashes);

@@ -21,7 +21,6 @@ import {
 import { transportShipStagger } from "../pathfinding/PathfinderStagger";
 import { PathStatus } from "../pathfinding/types";
 import { AttackExecution } from "./AttackExecution";
-import { findWaterTilesNear } from "./FleetFormation";
 import { WarshipExecution } from "./WarshipExecution";
 
 export interface TransportShipExecutionCheckpoint {
@@ -49,12 +48,16 @@ export interface TransportShipExecutionCheckpoint {
    * the process-global counter (which would depend on restore ordering).
    */
   stagger: number;
-  /** The warship spawned for this escort invasion, if any. */
+  /**
+   * Legacy/intermediate-save compatibility: an escort invasion saved while the
+   * design briefly used a separate warship. New invasions are a single
+   * armoured transport and never set this.
+   */
   escortWarshipId?: number | null;
   /**
-   * Whether the escort's `WarshipExecution` has been registered. A checkpoint
-   * can be taken between `init` and the first tick, before the execution was
-   * added; restoring then must add it exactly once.
+   * Whether a legacy separate escort's `WarshipExecution` has been registered.
+   * A checkpoint can be taken between `init` and the first tick, before the
+   * execution was added; restoring then must add it exactly once.
    */
   escortExecutionAdded?: boolean;
 }
@@ -79,6 +82,7 @@ export class TransportShipExecution implements Execution {
   private boat: Unit;
   private motionPlanId = 1;
   private motionPlanDst: TileRef | null = null;
+  /** Legacy separate-escort unit restored from an intermediate checkpoint. */
   private escortWarship: Unit | undefined;
   private escortExecutionAdded = false;
 
@@ -177,51 +181,35 @@ export class TransportShipExecution implements Execution {
 
     this.src = src;
 
-    // The escort option sends a normal transport (so the defender gets the
-    // usual naval-invasion warning, destination marker and incoming-attack
-    // entry) plus a real warship tasked to the landing site. The transport
-    // carries the troops; the warship fights and patrols the beachhead.
-    let escortPatrolTile: TileRef | undefined;
+    // The escort option is a single armoured transport: a TransportShip hull
+    // with the health of a Warship. One unit means the enemy's standard
+    // naval-invasion notice/attack/destination UI applies unchanged, and the
+    // troops can never outlive (or be stranded by) a separate escort.
     if (this.escort) {
       const escortCost = this.mg
         .unitInfo(UnitType.Warship)
         .cost(this.mg, this.attacker);
       if (this.attacker.gold() < escortCost) {
-        // The player picked the escorted option but cannot pay for the
-        // warship; abort instead of silently sending an unescorted boat.
+        // The player picked the escorted option but cannot pay for the hull;
+        // abort instead of silently sending an unescorted boat.
         this.active = false;
         return;
       }
-      // A warship can only patrol water. Pick the water tile nearest the
-      // landing shore: the escort follows the boat's route there and then
-      // guards the beachhead.
-      escortPatrolTile = findWaterTilesNear(
-        this.mg,
-        this.dst,
-        this.mg.getWaterComponent(this.dst),
-        1,
-      )[0];
-      if (escortPatrolTile === undefined) {
-        this.active = false;
-        return;
-      }
+      // A TransportShip's own cost is 0, so charge the warship price for the
+      // armoured hull here (exactly once).
+      this.attacker.removeGold(escortCost);
     }
 
-    this.boat = this.attacker.buildUnit(UnitType.TransportShip, this.src, {
-      troops: this.troops,
-      targetTile: this.dst,
-    });
-
-    if (this.escort && escortPatrolTile !== undefined) {
-      // `buildUnit` charges the warship's normal escalating cost, so the
-      // player pays the warship price shown in the radial menu exactly once.
-      // Its `WarshipExecution` is registered on the first tick: executions
-      // added while another execution is initialising are dropped by
-      // `GameImpl.executeNextTick` (the uninitialised queue is reassigned).
-      this.escortWarship = this.attacker.buildUnit(UnitType.Warship, this.src, {
-        patrolTile: escortPatrolTile,
-      });
-    }
+    this.boat = this.escort
+      ? this.attacker.buildUnit(UnitType.TransportShip, this.src, {
+          troops: this.troops,
+          targetTile: this.dst,
+          maxHealth: this.mg.unitInfo(UnitType.Warship).maxHealth ?? 1000,
+        })
+      : this.attacker.buildUnit(UnitType.TransportShip, this.src, {
+          troops: this.troops,
+          targetTile: this.dst,
+        });
 
     const fullPath = this.pathFinder.findPath(this.src, this.dst) ?? [this.src];
     if (fullPath.length === 0 || fullPath[0] !== this.src) {
@@ -494,10 +482,11 @@ export class TransportShipExecution implements Execution {
   }
 
   /**
-   * Register the escort warship's execution exactly once. Deferred from `init`
-   * because `GameImpl.executeNextTick` drops executions queued while another
-   * execution is initialising; a restored checkpoint carries the flag so the
-   * execution is not registered twice.
+   * Register the execution of a legacy separate escort restored from an
+   * intermediate checkpoint. New invasions have no second unit, so
+   * `escortWarship` stays undefined and this is a no-op. Deferred from
+   * `restoreCheckpoint` because executions queued while another execution is
+   * initialising are dropped by `GameImpl.executeNextTick`.
    */
   private ensureEscortExecution(): void {
     if (!this.escort || this.escortExecutionAdded) return;

@@ -1658,8 +1658,8 @@
     "visit_store": "Visit store"
   },
   "radial_menu": {
-    "boat_escort_description": "Send a normal boat attack escorted by a warship. The boat carries your troops, triggers the usual incoming-invasion warning for the defender, and shows its destination on the map. The warship fights alongside it and then patrols the landing site.",
-    "boat_escort_title": "Boat attack with warship escort",
+    "boat_escort_description": "Send one armoured boat: it carries your troops and has a warship's hull, so it survives several hits. It is still a normal boat attack, so the defender gets the usual incoming-invasion warning and destination display.",
+    "boat_escort_title": "Armoured boat (warship hull)",
     "delete_unit_description": "Click to delete the nearest unit",
     "delete_unit_title": "Delete Unit",
     "disconnect_grid_description": "Click to disconnect or reconnect the nearest rail station",
