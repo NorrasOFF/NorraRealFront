@@ -373,7 +373,8 @@ export class WarshipExecution implements Execution {
   /**
    * Shared target selection: searches nearby units of given types,
    * filters common exclusions (self, friendly, docked, already-shelled),
-   * picks best by type priority (lower index = higher priority) then distance.
+   * picks the nearest trade ship only when no combat/transport ship is in
+   * range (type priority 1 vs 0), then nearest distance.
    *
    * When `includeTradeShips` is true, applies trade-ship-specific filters
    * (safe from pirates, patrol range, water component, allied destination).
@@ -449,14 +450,10 @@ export class WarshipExecution implements Execution {
         }
       }
 
-      const typePriority =
-        type === UnitType.Warship ||
-        type === UnitType.MissileShip ||
-        type === UnitType.MissileDefenseShip
-          ? 0
-          : type === UnitType.TransportShip
-            ? 1
-            : 2;
+      // Trade ships are the only deprioritised class: every combat and
+      // transport ship shares priority 0, so the nearest one wins regardless
+      // of type. A distant warship no longer outranks a nearby landing boat.
+      const typePriority = type === UnitType.TradeShip ? 1 : 0;
 
       if (
         bestUnit === undefined ||

@@ -1526,3 +1526,19 @@ Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean. Full-suite
 failures are the documented environment-only `localStorage` ones plus the
 pre-existing `DeleteUnitExecution`, `LiveTradeRevenue`, `NukeTrajectory` and
 `GenerateNginxUpstream` failures.
+
+## Warship targeting: trade ships are the only deprioritised class
+
+`WarshipExecution.findBestTarget` now assigns **priority 0 to every combat and
+transport ship** (warship, missile ship, missile-defense ship, **and transport
+ship**) and **priority 1 only to trade ships**. Selection is
+`(priority, distSquared)` with the deterministic nearest-first / lowest-id
+tie-break from `UnitGrid.nearbyUnits`, so a nearby landing transport now
+outranks a distant warship instead of losing to it by class. Fleets and
+retreating ships use the same helper (they never include trade ships), so they
+simply take the nearest valid ship.
+
+Tests: `tests/Warship.test.ts` ("Warship targets the nearest combat or transport
+ship regardless of type" and "Warship prefers a combat or transport ship over a
+nearer trade ship"). Verified `tests/core` + `tests/Warship.test.ts`: 506
+passed, only the documented pre-existing `SAMLauncherExecution` failure.
