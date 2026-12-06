@@ -1479,3 +1479,54 @@ Verification: `npx tsc --noEmit`, `npm run lint` and Prettier clean.
 `tests/server`: 803 passed, only the three documented pre-existing failures.
 `TranslationSystem` still fails only on the four documented unused keys;
 `EnJsonSorted` passes.
+
+## Escorted naval invasion is now a transport + a real warship escort
+
+The `boat_escort` radial option no longer builds a troops-carrying warship that
+the transport execution piloted itself. It now sends a **normal `TransportShip`**
+(the standard invasion) plus a separate `Warship`:
+
+- The transport carries the troops and `targetTile`, so the defender receives
+  the usual `NAVAL_INVASION_INBOUND` notice, the incoming-boat row in
+  `AttacksDisplay`, the destination in shared unit state, and the attacker can
+  cancel/retreat it. Previously the warship-as-boat was filtered out of the
+  incoming/outgoing boat lists (its troop count showed as 0 in the notice).
+- The warship is a real warship with its own `WarshipExecution`; its
+  `patrolTile` is the water tile nearest the landing shore
+  (`findWaterTilesNear` on the transport's `dst`), so it sails the same route
+  and then guards the beachhead.
+- Cost: `buildUnit(Warship)` charges the normal escalating price. The old code
+  also called `removeGold(escortCost)` manually, charging the warship twice; the
+  manual charge is gone. The radial option is disabled when the player cannot
+  afford it and uses the battleship icon with a title/description tooltip.
+- The transport respects `boatMaxNumber` for escort invasions too (the old
+  warship path bypassed it).
+
+Implementation notes:
+
+- `WarshipExecution` cannot be registered from `TransportShipExecution.init`:
+  `GameImpl.executeNextTick` captures the length of `unInitExecs` before
+  iterating and then replaces it with the "not yet initialised" array, so an
+  execution pushed during another execution's `init` is silently dropped.
+  `ensureEscortExecution()` therefore registers it on the first tick.
+- Checkpoint additions (optional fields, `CHECKPOINT_VERSION` stays 5):
+  `escortWarshipId` and `escortExecutionAdded`, so a checkpoint taken between
+  init and the first tick restores and still registers the execution exactly
+  once (and does not duplicate the restored one).
+- Old in-flight escort saves (a `Warship` as `boatId`) still restore: the new
+  `isLegacyEscortWarship()`/`boatTroops()` helpers keep reading the execution
+  retreat flag and `this.troops` instead of transport-ship state.
+
+Tests: `tests/core/TransportShipEscort.test.ts` (transport+warship spawn,
+defender notice points at the transport with real troops, the escort moves
+under `WarshipExecution`, warship cost charged once, checkpoint round-trip and a
+checkpoint captured before the escort execution starts) and the
+`boatMenuElement` block in `tests/client/graphics/RadialMenuElements.test.ts`
+(options, affordability, action sends `escort=true`, tooltip keys).
+
+Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean; `tests/core`
+470 passed with only the documented pre-existing `SAMLauncherExecution`
+failure; `node e2e/run.mjs --map Benelux --bots 10` SMOKE OK. Full-suite
+failures are the documented environment-only `localStorage` ones plus the
+pre-existing `DeleteUnitExecution`, `LiveTradeRevenue`, `NukeTrajectory` and
+`GenerateNginxUpstream` failures (re-verified with this work stashed).

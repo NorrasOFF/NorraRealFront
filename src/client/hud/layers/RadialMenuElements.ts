@@ -30,6 +30,7 @@ import {
   SendUpgradeStructureIntentEvent,
 } from "../../Transport";
 const allianceIcon = assetUrl("images/AllianceIconWhite.svg");
+const battleshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const boatIcon = assetUrl("images/BoatIconWhite.svg");
 const buildIcon = assetUrl("images/BuildIconWhite.svg");
 const chatIcon = assetUrl("images/ChatIconWhite.svg");
@@ -834,14 +835,22 @@ export const boatMenuElement: MenuElement = {
       {
         id: "boat_escort",
         name: "with escort",
-        disabled: () => false,
-        icon: boatIcon,
+        disabled: (params: MenuElementParams) =>
+          params.myPlayer.gold() < BigInt(escortCost),
+        icon: battleshipIcon,
         color: COLORS.boat,
         tooltipItems: [
-          { text: translateText("unit_type.warship"), className: "title" },
+          {
+            text: translateText("radial_menu.boat_escort_title"),
+            className: "title",
+          },
           {
             text: `${renderNumber(escortCost)} ${translateText("player_panel.gold")}`,
             className: "cost",
+          },
+          {
+            text: translateText("radial_menu.boat_escort_description"),
+            className: "description",
           },
         ],
         action: async (params: MenuElementParams) => {

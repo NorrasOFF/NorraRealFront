@@ -1,6 +1,7 @@
 import { vi, type Mock } from "vitest";
 import {
   attackMenuElement,
+  boatMenuElement,
   buildMenuElement,
   COLORS,
   MenuElementParams,
@@ -253,6 +254,54 @@ describe("RadialMenuElements", () => {
     it("should handle undefined params in submenu", () => {
       const subMenu = attackMenuElement.subMenu!(undefined as any);
       expect(subMenu).toEqual([]);
+    });
+  });
+
+  describe("boatMenuElement", () => {
+    beforeEach(() => {
+      (mockPlayer as any).units = vi.fn(() => []);
+      (mockPlayer as any).gold = vi.fn(() => 1_000_000n);
+      (mockParams as any).playerActionHandler = {
+        handleBoatAttack: vi.fn(),
+      };
+    });
+
+    function escortItem() {
+      return boatMenuElement.subMenu!(mockParams).find(
+        (item) => item.id === "boat_escort",
+      )!;
+    }
+
+    it("offers a normal boat and a warship-escorted boat", () => {
+      const subMenu = boatMenuElement.subMenu!(mockParams);
+      expect(subMenu.map((item) => item.id)).toEqual([
+        "boat_transport",
+        "boat_escort",
+      ]);
+    });
+
+    it("disables the escorted option when the player cannot afford the warship", () => {
+      (mockPlayer as any).gold = vi.fn(() => 0n);
+      expect(escortItem().disabled(mockParams)).toBe(true);
+
+      // A first warship costs 250K; the exact price makes it affordable.
+      (mockPlayer as any).gold = vi.fn(() => 250_000n);
+      expect(escortItem().disabled(mockParams)).toBe(false);
+    });
+
+    it("sends the invasion with escort=true", async () => {
+      await escortItem().action!(mockParams);
+
+      expect(
+        (mockParams as any).playerActionHandler.handleBoatAttack,
+      ).toHaveBeenCalledWith(mockPlayer, mockTile, true);
+      expect(mockParams.closeMenu).toHaveBeenCalled();
+    });
+
+    it("describes the transport + warship escort in its tooltip", () => {
+      const tooltip = escortItem().tooltipItems!.map((item) => item.text);
+      expect(tooltip).toContain("radial_menu.boat_escort_title");
+      expect(tooltip).toContain("radial_menu.boat_escort_description");
     });
   });
 
