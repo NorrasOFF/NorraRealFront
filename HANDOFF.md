@@ -15,8 +15,8 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
   (`git push origin HEAD:main`; use a credential-in-URL remote because the
   credential-manager prompts fail in this shell).
 - Live app: Fly app `openfrontio`, built from `NorrasOFF/NorraRealFront` `main`.
-  This work is merged there via PR #44 (merge commit `3017386`), but **nothing
-  is deployed yet**.
+  This work is merged there via PR #44 (`3017386`) and the forced-relogin
+  follow-up PR #45 (`a5467d0`), but **nothing is deployed yet**.
 - The real member list lives only in `auth-data/club-roster.csv` (gitignored)
   and on the Fly volume. It must never be committed: the repo is public and the
   list is minors' school email addresses.
@@ -105,8 +105,9 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
   their session — refresh tokens live 30 days and `/api/auth/refresh` does not
   re-check. Revocation needs a stored email hash or account deletion.
 - **Deploy**: merged into `NorrasOFF/NorraRealFront` `main` via PR #44
-  (`3017386`), but nothing is live. Deploy from that checkout, then set
-  `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN` and `CLUB_MEMBERS_ONLY=1`, and test a
+  (`3017386`) and PR #45 (`a5467d0`), but nothing is live. Deploy from that
+  checkout, then set `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN`,
+  `CLUB_MEMBERS_ONLY=1` and `AUTH_SESSIONS_VALID_AFTER=<now>`, and test a
   member and a non-member on the live site.
 - 13th-member discrepancy resolved: the sheet is header + 12 rows.
 
