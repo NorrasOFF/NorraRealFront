@@ -537,12 +537,13 @@ export class UnitPass {
       }
       const isMissile = MISSILE_TYPES.has(unit.unitType);
 
+      // Missile carriers and SAM carriers share one hull size: the midpoint of
+      // their old 1.2x / 1.4x scales (scale is +10% per step, so 3 = 1.3x).
       const scale =
-        unit.unitType === UT_MISSILE_SHIP
-          ? 2
-          : unit.unitType === UT_MISSILE_DEFENSE_SHIP
-            ? 4
-            : 0;
+        unit.unitType === UT_MISSILE_SHIP ||
+        unit.unitType === UT_MISSILE_DEFENSE_SHIP
+          ? 3
+          : 0;
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
