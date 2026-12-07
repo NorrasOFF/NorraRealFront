@@ -189,6 +189,29 @@ export function localAuthBase(): string {
   return `https://${domain}/api`;
 }
 
+/**
+ * One-way "sign everyone out" switch. Any JWT issued before this instant and
+ * any refresh session created before it are rejected. Set it to a Unix
+ * timestamp in seconds (or an ISO 8601 date); unset/0 disables. Read per
+ * request, so a restart with a new value applies on every worker.
+ *
+ * Set it to the current time to force every existing session to sign in again
+ * (a token/session created in the same second survives; that is harmless).
+ */
+export function sessionsValidAfterMs(): number {
+  const raw = process.env.AUTH_SESSIONS_VALID_AFTER?.trim() ?? "";
+  if (raw.length === 0) return 0;
+  const value = Number(raw);
+  if (Number.isFinite(value)) {
+    if (value <= 0) return 0;
+    // Unix seconds are ~1.7e9; a JavaScript-style millisecond timestamp is
+    // ~1.7e12. Accept both rather than locking everyone out over a unit slip.
+    return value > 1e11 ? Math.floor(value) : Math.floor(value * 1000);
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 type ScryptOptions = { N: number; r: number; p: number };
 
 function scrypt(
@@ -832,11 +855,16 @@ export class LocalAuthStore {
     await this.ensureAccountsFresh();
     const hash = tokenHash(refreshToken);
     const now = Date.now();
+    const cutoff = sessionsValidAfterMs();
     for (const account of this.accounts) {
       const index = account.sessions.findIndex(
         (s) => s.tokenHash === hash && s.expiresAt > now,
       );
       if (index === -1) continue;
+      if (cutoff > 0 && account.sessions[index].createdAt < cutoff) {
+        // Forced re-login: this session predates the cutoff.
+        throw new LocalAuthError("invalid_credentials", 401);
+      }
       account.sessions.splice(index, 1);
       return this.createSession(account);
     }
@@ -875,6 +903,10 @@ export class LocalAuthStore {
       const parsed = TokenPayloadSchema.safeParse(payload);
       if (!parsed.success) {
         return { ok: false, error: "invalid token payload" };
+      }
+      const cutoff = sessionsValidAfterMs();
+      if (cutoff > 0 && parsed.data.iat * 1000 < cutoff) {
+        return { ok: false, error: "session revoked" };
       }
       return { ok: true, claims: parsed.data };
     } catch (error) {

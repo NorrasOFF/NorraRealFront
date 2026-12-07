@@ -55,6 +55,11 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
    never logged, and the game never receives the list. An HTTP/JSON error
    returns `unavailable` (503). The token travels in the body because Apps
    Script web apps do not expose request headers.
+7. **Forced re-login** (`AUTH_SESSIONS_VALID_AFTER`). A Unix timestamp (seconds;
+   milliseconds and ISO 8601 are also accepted). `verifyToken` rejects a JWT
+   whose `iat` is before it and `refresh` rejects a session whose `createdAt`
+   is before it; unset/0 disables. Set it to now and restart to force every
+   existing session to sign in again. Local auth only, one-way in practice.
 
 ## 3. Verification
 
@@ -87,6 +92,10 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 - **Contents**: the form writes to this sheet; the 12 Excel members must be
   present there too (the owner exported them). If the tab is empty of the old
   members, they cannot sign in.
+- **Before enabling the club gate**, set `AUTH_SESSIONS_VALID_AFTER` to the
+  current time (and restart) so every pre-gate session is forced through
+  sign-in. Otherwise an existing session skips the email check for up to 30
+  days.
 - **Anyone can submit the form.** The form asks for an email as free text and
   the server trusts every row, so a fake submission becomes a login. Recommend
   an `approved`/`godkänd` column that the script requires, or manual review.
