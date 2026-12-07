@@ -1542,3 +1542,32 @@ Tests: `tests/Warship.test.ts` ("Warship targets the nearest combat or transport
 ship regardless of type" and "Warship prefers a combat or transport ship over a
 nearer trade ship"). Verified `tests/core` + `tests/Warship.test.ts`: 506
 passed, only the documented pre-existing `SAMLauncherExecution` failure.
+
+## Missile/SAM warship sprites and common size
+
+- `UnitPass` now renders `MissileShip` and `MissileDefenseShip` at scale step
+  **3 (1.3x)**, the midpoint of their old 1.2x / 1.4x steps. `Warship` stays at
+  1.0x.
+- New 11x11 grayscale sprites: `resources/sprites/missileship.png` (dark
+  triangle ring) and `resources/sprites/missiledefenseship.png` (dark square
+  ring). Both keep the current 180/70 palette and the small map-coloured centre;
+  `resources/sprites/warship.png` is unchanged. `SpriteLoader` maps the two new
+  types to their own files.
+- `resources/atlases/unit-atlas.png` grew from 12 to **14 columns** (156x13 ->
+  182x13). Columns 12/13 are the two new 11x11 sprites, centred at
+  `(col*13+1, 1)` like the existing warship cell; columns 0-11 are byte-identical
+  to the previous atlas. The atlas generator is not in this repo, so the two
+  columns were appended to the existing image rather than rebuilding it.
+- `UnitPass.UNIT_ORDER` appends the two types at the end (so existing column
+  indices stay put), `ATLAS_COLS` becomes 14, and the shader receives
+  `MISSILE_SHIP_COL` / `MISSILE_DEFENSE_SHIP_COL` (warship-family cosmetic) and
+  `TRAIN_LAST_COL` (so the train cosmetic range does not swallow the new
+  columns). `unit.frag.glsl` checks the three warship-family columns explicitly
+  and the train range as `TRAIN_FIRST_COL..TRAIN_LAST_COL`.
+- Concept/reference files live in `docs/art/`; the reserved plus design is
+  `docs/art/future-unit-plus-11x11.png` and is not rendered.
+
+Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean; the atlas's
+first 12 columns were pixel-compared against `HEAD` (0 differences) and columns
+12/13 against the new sprite PNGs (0 differences); `node e2e/run.mjs --map
+Benelux --bots 10` SMOKE OK.
