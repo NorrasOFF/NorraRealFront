@@ -72,11 +72,12 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 
 ## 4. Open items (blocking the feature, not the code)
 
-- **Sheet**: “Riktiga Off-medlemslista”,
-  `https://docs.google.com/spreadsheets/d/1Qr7d3hMF-rzgqwIcdfA_I63HCoEz0iQBOP2IRKEKlH0/edit?gid=2001471094`
-  (tab gid `2001471094`). It is **private**: `export?format=csv` and
-  `gviz/tq` both return 401 without a login. Do not set `CLUB_ROSTER_URL`
-  against it; use the verifier.
+- **Sheet**: “Riktiga Off-medlemslista”. It is **private** (`export?format=csv`
+  and `gviz/tq` return 401 without a login), so never set `CLUB_ROSTER_URL`
+  against it. The link and tab gid are in `auth-data/club-sheet.txt`
+  (gitignored); never commit the link, the sheet ID or a copy of the sheet.
+  The link was briefly in this file on a public repo; it is not a credential,
+  but it remains in git history.
 - **Apps Script not deployed yet.** Paste the Web App (Execute as: me, Access:
   anyone; the shared token is checked in the POST body), then set
   `CLUB_VERIFY_URL` (the `/exec` URL) and `CLUB_VERIFY_TOKEN` as Fly secrets,
