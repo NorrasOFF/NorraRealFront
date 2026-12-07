@@ -45,9 +45,15 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
    `local_invalid_email` (sorted).
 4. **Config docs** in `example.env`; `club-roster.*` added to `.gitignore`
    (defence in depth; `auth-data/` was already ignored).
-5. **Seed**: `auth-data/club-roster.csv` was generated from the live Excel
-   (12 addresses: 10 × elevmail.stockholm.se, 1 Gmail, 1 iCloud). The workbook
-   is 12 members + a header row, not 13 members.
+5. **Seed**: the 12 Excel rows were exported by the owner into the Google
+   Sheet (the workbook is 12 members + a header row, not 13 members).
+6. **Private-sheet verifier** (`CLUB_VERIFY_URL` + `CLUB_VERIFY_TOKEN`). When
+   set, this mode wins over the file/CSV roster: `check()` POSTs
+   `{ token, email }` to a Google Apps Script Web App that reads the private
+   sheet and answers `{ member: boolean }`. Nothing is cached, the address is
+   never logged, and the game never receives the list. An HTTP/JSON error
+   returns `unavailable` (503). The token travels in the body because Apps
+   Script web apps do not expose request headers.
 
 ## 3. Verification
 
@@ -66,21 +72,30 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 
 ## 4. Open items (blocking the feature, not the code)
 
-- **The form is not linked to a sheet yet.** In the form: Responses → Link to
-  Sheets. Google Forms writes to Google Sheets, never to the `.xlsx` on the
-  owner's PC. Either (a) publish that sheet as CSV and set `CLUB_ROSTER_URL`, or
-  (b) keep it private and add a service-account reader (not implemented — the
-  current code has no Google auth, so a private sheet will not work yet).
+- **Sheet**: “Riktiga Off-medlemslista”,
+  `https://docs.google.com/spreadsheets/d/1Qr7d3hMF-rzgqwIcdfA_I63HCoEz0iQBOP2IRKEKlH0/edit?gid=2001471094`
+  (tab gid `2001471094`). It is **private**: `export?format=csv` and
+  `gviz/tq` both return 401 without a login. Do not set `CLUB_ROSTER_URL`
+  against it; use the verifier.
+- **Apps Script not deployed yet.** Paste the Web App (Execute as: me, Access:
+  anyone; the shared token is checked in the POST body), then set
+  `CLUB_VERIFY_URL` (the `/exec` URL) and `CLUB_VERIFY_TOKEN` as Fly secrets,
+  plus `CLUB_MEMBERS_ONLY=1`. The script selects the tab by
+  `getSheetId() === 2001471094` and the email column by `/mail|e-?post/i`.
+- **Contents**: the form writes to this sheet; the 12 Excel members must be
+  present there too (the owner exported them). If the tab is empty of the old
+  members, they cannot sign in.
 - **Anyone can submit the form.** The form asks for an email as free text and
-  the server trusts every row, so a fake submission becomes a login within one
-  TTL. Recommend an `approved`/`godkänd` column that the parser requires, or
-  manual review before the sheet is published. Not implemented.
+  the server trusts every row, so a fake submission becomes a login. Recommend
+  an `approved`/`godkänd` column that the script requires, or manual review.
+  Not implemented.
 - **No email is bound to an account** (by design: "not stored anywhere"). Two
   accounts can use the same listed address, and removing a member does not end
   their session — refresh tokens live 30 days and `/api/auth/refresh` does not
-  re-check the roster. Revocation needs a stored email hash or account deletion.
-- **Deploy**: copy `club-roster.csv` to the Fly volume (or set the URL), set
-  `CLUB_MEMBERS_ONLY=1` and `CLUB_FORM_URL`, then verify a member and a
+  re-check. Revocation needs a stored email hash or account deletion.
+- **Deploy**: this code is on the Remus fork only. It must be cherry-picked to
+  `NorrasOFF/NorraRealFront` `main` before the Fly app can use it; then set the
+  two verifier secrets and `CLUB_MEMBERS_ONLY=1`, and test a member and a
   non-member on the live site.
 - 13th-member discrepancy resolved: the sheet is header + 12 rows.
 
@@ -88,7 +103,8 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 
 - The roster file is plaintext on the machine/volume; anyone with `flyctl`
   access (`H:\Documents\fly-token.txt`) can read it via `fly ssh console`.
-  Volume snapshots retain old copies.
+  Volume snapshots retain old copies. The verifier mode avoids this entirely:
+  only the URL and token live on Fly, and only one address is sent per login.
 - The app exposes no endpoint that returns roster contents — only a boolean and
   the public form URL. Emails are not in `accounts.json`, the JWT, the client
   bundle or the logs.

@@ -156,6 +156,61 @@ describe("ClubRoster", () => {
   });
 });
 
+describe("remote verifier", () => {
+  test("posts the normalized address and token instead of reading a file", async () => {
+    const fetchImpl = vi.fn(
+      async (_url: string, _init: RequestInit) =>
+        new Response(JSON.stringify({ member: true }), { status: 200 }),
+    );
+    const roster = new ClubRoster({
+      verifyUrl: "https://script.example/exec",
+      verifyToken: "s3cret",
+      filePath: path.join(dir, "never-read.csv"),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    await expect(roster.check(" Alice@Example.COM ")).resolves.toBe("member");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe("https://script.example/exec");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      token: "s3cret",
+      email: "alice@example.com",
+    });
+  });
+
+  test("maps member:false to not_member", async () => {
+    const roster = new ClubRoster({
+      verifyUrl: "https://script.example/exec",
+      verifyToken: "s3cret",
+      fetchImpl: (async () =>
+        new Response(JSON.stringify({ member: false }), {
+          status: 200,
+        })) as unknown as typeof fetch,
+    });
+    await expect(roster.check("bob@example.com")).resolves.toBe("not_member");
+  });
+
+  test("reports an unavailable verifier on HTTP or payload errors", async () => {
+    for (const response of [
+      new Response("nope", { status: 500 }),
+      new Response("not json", { status: 200 }),
+      new Response(JSON.stringify({ member: "yes" }), { status: 200 }),
+    ]) {
+      const roster = new ClubRoster({
+        verifyUrl: "https://script.example/exec",
+        verifyToken: "s3cret",
+        fetchImpl: (async () => response) as unknown as typeof fetch,
+      });
+      await expect(roster.check("bob@example.com")).resolves.toBe(
+        "unavailable",
+      );
+      expect(roster.error).toBeTruthy();
+    }
+  });
+});
+
 describe("club env", () => {
   test("rewrites a link-viewable Google Sheets URL to its CSV export", () => {
     vi.stubEnv(

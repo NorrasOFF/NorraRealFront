@@ -23,6 +23,8 @@ export type ClubMembership = "member" | "not_member" | "unavailable";
 export type ClubRosterSource = {
   filePath?: string;
   url?: string;
+  verifyUrl?: string;
+  verifyToken?: string;
   ttlMs?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -63,6 +65,17 @@ export function clubRosterUrl(): string | undefined {
 export function clubFormUrl(): string {
   const configured = process.env.CLUB_FORM_URL?.trim() ?? "";
   return configured.length > 0 ? configured : DEFAULT_FORM_URL;
+}
+
+// Preferred mode for a private Google Sheet: ask a Web App (Apps Script bound to
+// the sheet) whether one address is listed. The game never receives the list.
+export function clubVerifyUrl(): string | undefined {
+  const value = process.env.CLUB_VERIFY_URL?.trim() ?? "";
+  return value.length > 0 ? value : undefined;
+}
+
+export function clubVerifyToken(): string {
+  return process.env.CLUB_VERIFY_TOKEN?.trim() ?? "";
 }
 
 export function clubRosterTtlMs(): number {
@@ -301,11 +314,52 @@ export class ClubRoster {
   }
 
   async check(email: string): Promise<ClubMembership> {
+    if (this.options.verifyUrl) return this.verify(email);
     await this.ensureFresh();
     if (this.loadedAt === null) return "unavailable";
     return this.members.has(normalizeClubEmail(email))
       ? "member"
       : "not_member";
+  }
+
+  /**
+   * Sends one address to the Apps Script verifier. The script runs as the sheet
+   * owner, so the sheet can stay private; the token travels in the body (Apps
+   * Script web apps do not expose request headers) and is the only secret.
+   */
+  private async verify(email: string): Promise<ClubMembership> {
+    const url = this.options.verifyUrl;
+    if (!url) return "unavailable";
+    try {
+      const fetchImpl = this.options.fetchImpl ?? fetch;
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: this.options.verifyToken ?? "",
+          email: normalizeClubEmail(email),
+        }),
+        redirect: "follow",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        throw new Error(`verifier returned HTTP ${response.status}`);
+      }
+      const text = await response.text();
+      if (text.length > MAX_ROSTER_CHARS) {
+        throw new Error("verifier response is too large");
+      }
+      const payload = JSON.parse(text) as { member?: unknown };
+      if (typeof payload.member !== "boolean") {
+        throw new Error("verifier returned an invalid response");
+      }
+      return payload.member ? "member" : "not_member";
+    } catch (error) {
+      // Never include the address in the message.
+      this.lastError = error instanceof Error ? error.message : String(error);
+      console.warn("club membership check failed:", this.lastError);
+      return "unavailable";
+    }
   }
 }
 
@@ -315,6 +369,8 @@ export function getClubRoster(): ClubRoster {
   singleton ??= new ClubRoster({
     filePath: clubRosterFile(),
     url: clubRosterUrl(),
+    verifyUrl: clubVerifyUrl(),
+    verifyToken: clubVerifyToken(),
     ttlMs: clubRosterTtlMs(),
   });
   return singleton;
