@@ -76,6 +76,11 @@ export interface UnitCheckpoint {
   targetUnitType: UnitType | null;
   targetUnitOwnerId: PlayerID | null;
   health: bigint;
+  /**
+   * Per-unit max-health override (escort boat with a warship hull). Optional so
+   * checkpoints written before this field restore with the unit type default.
+   */
+  maxHealthOverride?: number | null;
   troops: number;
   lastSetSafeFromPirates: number;
   transportShipState: TransportShipState | null;

@@ -143,12 +143,15 @@ void main() {
   vec3 territoryColor = texture(uPalette, vec2(u, 0.25)).rgb;
   vec3 borderColor    = texture(uPalette, vec2(u, 0.75)).rgb;
 
-  // warship cosmetic: recolor the warship's territory-color bands with the
+  // Warship-family cosmetic: recolor the territory-color bands with the
   // owner's effect (raw catalog colors, like trails). The border band keeps
   // the player color so ownership stays readable, and combat signals win: the
   // angry (attacking) override below replaces this with red, and the retreat
-  // blink still darkens the center band.
-  if (abs(vAtlasCol - float(WARSHIP_COL)) < 0.1) {
+  // blink still darkens the center band. The missile ships use their own
+  // columns but share the same hull cosmetic.
+  if (abs(vAtlasCol - float(WARSHIP_COL)) < 0.1 ||
+      abs(vAtlasCol - float(MISSILE_SHIP_COL)) < 0.1 ||
+      abs(vAtlasCol - float(MISSILE_DEFENSE_SHIP_COL)) < 0.1) {
     vec3 effectRGB;
     float dn = (vCellUV.x + vCellUV.y) * 0.5; // sprite diagonal, 0..1
     if (spriteEffectColor(WARSHIP_EFFECT_ROW_BASE, int(vOwnerID + 0.5), dn, true, effectRGB)) {
@@ -157,15 +160,17 @@ void main() {
   }
 
   // train cosmetic: the train sprites (engine, carriage, loaded carriage) are
-  // the last three atlas columns. The engine is drawn entirely in the border
-  // band and the carriages are a border-band frame around a territory-band
-  // fill, so recolor both bands — the border band darkened — to keep that
-  // engine/frame/fill structure while the whole train takes the effect.
+  // atlas columns TRAIN_FIRST_COL..TRAIN_LAST_COL. The engine is drawn entirely
+  // in the border band and the carriages are a border-band frame around a
+  // territory-band fill, so recolor both bands — the border band darkened — to
+  // keep that engine/frame/fill structure while the whole train takes the
+  // effect.
   // The gradient is world-space (like trails and the railroad effect): the
   // 5×5 train sprites fill only the middle of the 13-tile unit cell, so an
   // icon-space gradient would show a sliver of the palette per car, whereas a
   // world-space one runs along the whole train.
-  if (vAtlasCol > float(TRAIN_FIRST_COL) - 0.1) {
+  if (vAtlasCol > float(TRAIN_FIRST_COL) - 0.1 &&
+      vAtlasCol < float(TRAIN_LAST_COL) + 0.1) {
     vec3 effectRGB;
     float diag = vWorldPos.x + vWorldPos.y;
     if (spriteEffectColor(TRAIN_EFFECT_ROW_BASE, int(vOwnerID + 0.5), diag, false, effectRGB)) {

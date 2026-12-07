@@ -54,23 +54,29 @@ export type LocalAuthErrorCode =
   | "invalid_credentials"
   | "invalid_current_password"
   | "invalid_recovery_code"
+  | "invalid_email"
+  | "club_membership_required"
+  | "club_roster_unavailable"
   | "rate_limited"
   | "failed";
 
+// `formUrl` is only set for `club_membership_required`: the public membership
+// form to send the player to.
 export type LocalAuthResult =
   | { ok: true }
-  | { ok: false; code: LocalAuthErrorCode };
+  | { ok: false; code: LocalAuthErrorCode; formUrl?: string };
 
 // Registration and a recovery-code reset both hand back a fresh recovery code
 // (shown once) and leave the client signed in.
 export type LocalRecoveryCodeResult =
   | { ok: true; recoveryCode: string }
-  | { ok: false; code: LocalAuthErrorCode };
+  | { ok: false; code: LocalAuthErrorCode; formUrl?: string };
 
 type LocalAuthResponse = {
   jwt?: unknown;
   expiresIn?: unknown;
   recoveryCode?: unknown;
+  formUrl?: unknown;
   error?: unknown;
 };
 
@@ -86,6 +92,9 @@ function localAuthErrorCode(
     case "invalid_password":
     case "invalid_current_password":
     case "invalid_recovery_code":
+    case "invalid_email":
+    case "club_membership_required":
+    case "club_roster_unavailable":
       return body.error;
   }
   if (response.status === 401) return unauthorized;
@@ -135,8 +144,13 @@ async function localCredentialsRequest(
   path: string,
   username: string,
   password: string,
+  email?: string,
 ): Promise<LocalRecoveryCodeResult> {
-  const result = await postLocalAuth(path, { username, password });
+  const result = await postLocalAuth(path, {
+    username,
+    password,
+    ...(email ? { email } : {}),
+  });
   if (!result) return { ok: false, code: "failed" };
   if (result.response.ok && acceptLocalSession(result.body)) {
     return {
@@ -150,26 +164,35 @@ async function localCredentialsRequest(
   return {
     ok: false,
     code: localAuthErrorCode(result.response, result.body),
+    formUrl:
+      typeof result.body?.formUrl === "string"
+        ? result.body.formUrl
+        : undefined,
   };
 }
 
 export async function localLogin(
   username: string,
   password: string,
+  email?: string,
 ): Promise<LocalAuthResult> {
   const result = await localCredentialsRequest(
     "/auth/login",
     username,
     password,
+    email,
   );
-  return result.ok ? { ok: true } : result;
+  return result.ok
+    ? { ok: true }
+    : { ok: false, code: result.code, formUrl: result.formUrl };
 }
 
 export function localRegister(
   username: string,
   password: string,
+  email?: string,
 ): Promise<LocalRecoveryCodeResult> {
-  return localCredentialsRequest("/auth/register", username, password);
+  return localCredentialsRequest("/auth/register", username, password, email);
 }
 
 // Forgot-password flow. Proving the recovery code sets a new password, signs

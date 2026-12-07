@@ -326,7 +326,7 @@ describe("Warship", () => {
     expect(tradeShip.owner().id()).toBe(player2.id());
   });
 
-  test("Warship prioritizes enemy warships over transports", async () => {
+  test("Warship targets the nearest combat or transport ship regardless of type", async () => {
     game.config().warshipShellAttackRate = () => Number.MAX_SAFE_INTEGER;
 
     const warship = player1.buildUnit(
@@ -336,25 +336,48 @@ describe("Warship", () => {
         patrolTile: game.ref(coastX + 1, 10),
       },
     );
-    player2.buildUnit(UnitType.Warship, game.ref(coastX + 2, 10), {
-      patrolTile: game.ref(coastX + 2, 10),
+    // Farther enemy warship.
+    player2.buildUnit(UnitType.Warship, game.ref(coastX + 4, 10), {
+      patrolTile: game.ref(coastX + 4, 10),
     });
+    // Nearer enemy transport. Under the old class ranking the warship won
+    // regardless of distance; now both are priority 0 and distance decides.
     player2.buildUnit(UnitType.TransportShip, game.ref(coastX + 1, 11), {
       targetTile: game.ref(coastX + 1, 11),
     });
 
     game.addExecution(new WarshipExecution(warship));
+    executeTicks(game, 3);
 
-    let selectedType: UnitType | undefined = undefined;
-    for (let i = 0; i < 5; i++) {
-      game.executeNextTick();
-      selectedType = warship.targetUnit()?.type();
-      if (selectedType === UnitType.TransportShip) {
-        break;
-      }
-    }
+    expect(warship.targetUnit()?.type()).toBe(UnitType.TransportShip);
+  });
 
-    expect(selectedType).toBe(UnitType.Warship);
+  test("Warship prefers a combat or transport ship over a nearer trade ship", async () => {
+    game.config().warshipShellAttackRate = () => Number.MAX_SAFE_INTEGER;
+
+    // Port so trade ships are eligible targets.
+    player1.buildUnit(UnitType.Port, game.ref(coastX, 10), {});
+
+    const warship = player1.buildUnit(
+      UnitType.Warship,
+      game.ref(coastX + 1, 10),
+      {
+        patrolTile: game.ref(coastX + 1, 10),
+      },
+    );
+    // Trade ship very close.
+    player2.buildUnit(UnitType.TradeShip, game.ref(coastX + 1, 11), {
+      targetUnit: player2.buildUnit(UnitType.Port, game.ref(coastX, 10), {}),
+    });
+    // Transport farther away but still in range.
+    player2.buildUnit(UnitType.TransportShip, game.ref(coastX + 4, 10), {
+      targetTile: game.ref(coastX + 4, 10),
+    });
+
+    game.addExecution(new WarshipExecution(warship));
+    executeTicks(game, 3);
+
+    expect(warship.targetUnit()?.type()).toBe(UnitType.TransportShip);
   });
 
   test("Warship does not target trade ships in different water components", async () => {

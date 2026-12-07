@@ -67,6 +67,12 @@ export class UnitImpl implements Unit {
   private _underConstruction: boolean = false;
   private _lastOwner: PlayerImpl | null = null;
   private _troops: number;
+  /**
+   * Per-unit max-health override (e.g. the escort invasion: a TransportShip
+   * with a warship hull). Kept out of `unitInfo` so ordinary boats stay
+   * one-shot. Captured by the checkpoint and folded into `hash()`.
+   */
+  private _maxHealthOverride: number | undefined = undefined;
   // Number of missiles in cooldown, if empty all missiles are ready.
   private _missileTimerQueue: number[] = [];
   private _hasTrainStation: boolean = false;
@@ -105,7 +111,11 @@ export class UnitImpl implements Unit {
     recordBuildStat: boolean = true,
   ) {
     this._lastTile = _tile;
-    this._health = toInt(this.mg.unitInfo(_type).maxHealth ?? 1);
+    this._maxHealthOverride =
+      "maxHealth" in params ? params.maxHealth : undefined;
+    this._health = toInt(
+      this._maxHealthOverride ?? this.mg.unitInfo(_type).maxHealth ?? 1,
+    );
     this._targetTile =
       "targetTile" in params ? (params.targetTile ?? undefined) : undefined;
     this._targetPlayer =
@@ -186,6 +196,9 @@ export class UnitImpl implements Unit {
       targetUnitType: this._targetUnit?.type() ?? null,
       targetUnitOwnerId: this._targetUnit?.owner().id() ?? null,
       health: this._health,
+      ...(this._maxHealthOverride !== undefined
+        ? { maxHealthOverride: this._maxHealthOverride }
+        : {}),
       troops: this._troops,
       lastSetSafeFromPirates: this._lastSetSafeFromPirates,
       // Copy the mutable state objects (and the nuke trajectory array): a
@@ -243,6 +256,7 @@ export class UnitImpl implements Unit {
             cp.targetUnitOwnerId,
           ));
     this._health = cp.health;
+    this._maxHealthOverride = cp.maxHealthOverride ?? undefined;
     this._troops = cp.troops;
     this._lastSetSafeFromPirates = cp.lastSetSafeFromPirates;
     // Copy the nested state so the restored unit does not alias the checkpoint
@@ -379,10 +393,13 @@ export class UnitImpl implements Unit {
     return Number(this._health);
   }
   hasHealth(): boolean {
-    return this.info().maxHealth !== undefined;
+    return (
+      this._maxHealthOverride !== undefined ||
+      this.info().maxHealth !== undefined
+    );
   }
   private effectiveMaxHealth(): number {
-    const base = this.info().maxHealth;
+    const base = this._maxHealthOverride ?? this.info().maxHealth;
     if (base === undefined) return 1;
     return base;
   }
@@ -438,7 +455,7 @@ export class UnitImpl implements Unit {
   }
 
   maxHealth(): number {
-    const base = this.info().maxHealth ?? 1;
+    const base = this._maxHealthOverride ?? this.info().maxHealth ?? 1;
     // veterancy() is 0 for non-warships, so this returns base for them.
     return maxHealthWithVeterancy(
       base,
@@ -729,6 +746,7 @@ export class UnitImpl implements Unit {
     h = (h + (this._targetTile ?? 0) + (this._targetUnit?.id() ?? 0)) | 0;
     h = (h + (this._targetPlayer?.smallID() ?? 0) * 131) | 0;
     h = (h + (this._fleetId ?? 0) + (this._hasTrainStation ? 1 : 0)) | 0;
+    h = (h + (this._maxHealthOverride ?? 0)) | 0;
     return h;
   }
 

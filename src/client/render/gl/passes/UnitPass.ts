@@ -13,7 +13,7 @@
  *   Ground/sea (boats, trains) → rendered below structures
  *   Missiles (nukes, shells, SAM, MIRV warheads) → rendered above structures
  *
- * Atlas layout (12 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
+ * Atlas layout (14 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
  *   Col 0: Transport (5×5)
  *   Col 1: Trade Ship (5×5)
  *   Col 2: Warship (11×11)
@@ -26,6 +26,8 @@
  *   Col 9: Train Engine (5×5)
  *   Col 10: Train Carriage (5×5)
  *   Col 11: Train Carriage Loaded (5×5)
+ *   Col 12: Missile Ship (11×11)
+ *   Col 13: Missile Defense Ship (11×11)
  *
  * Data flow:
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU
@@ -87,6 +89,8 @@ const UNIT_ORDER = [
   "TrainEngine",
   "TrainCarriage",
   "TrainCarriageLoaded",
+  UT_MISSILE_SHIP,
+  UT_MISSILE_DEFENSE_SHIP,
 ] as const;
 
 const ATLAS_COLS = UNIT_ORDER.length;
@@ -96,10 +100,14 @@ const HYDROGEN_BOMB_COL = UNIT_ORDER.indexOf(UT_HYDROGEN_BOMB);
 
 /** Atlas column of the warship — gates the warship cosmetic effect. */
 const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
+/** Missile-family columns: they use the same hull cosmetic as the warship. */
+const MISSILE_SHIP_COL = UNIT_ORDER.indexOf(UT_MISSILE_SHIP);
+const MISSILE_DEFENSE_SHIP_COL = UNIT_ORDER.indexOf(UT_MISSILE_DEFENSE_SHIP);
 
 /** First atlas column of the train sprites (engine, carriage, loaded
  *  carriage are contiguous) — gates the train cosmetic effect. */
 const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
+const TRAIN_LAST_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
 
 // ---------------------------------------------------------------------------
 // Instance data layout
@@ -293,12 +301,6 @@ export class UnitPass {
         this.typeToAtlasCol.set(header.unitTypes[i], col);
       }
     }
-    // New ship types share the warship atlas column
-    const warshipCol = this.typeToAtlasCol.get(UT_WARSHIP);
-    if (warshipCol !== undefined) {
-      this.typeToAtlasCol.set(UT_MISSILE_SHIP, warshipCol);
-      this.typeToAtlasCol.set(UT_MISSILE_DEFENSE_SHIP, warshipCol);
-    }
 
     // Compile shaders
     this.program = createProgram(
@@ -308,8 +310,11 @@ export class UnitPass {
         PALETTE_SIZE: getPaletteSize(),
         ATLAS_COLS,
         WARSHIP_COL,
+        MISSILE_SHIP_COL,
+        MISSILE_DEFENSE_SHIP_COL,
         WARSHIP_EFFECT_ROW_BASE: WARSHIP_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         TRAIN_FIRST_COL,
+        TRAIN_LAST_COL,
         TRAIN_EFFECT_ROW_BASE: TRAIN_EFFECT_BLOCK * MAX_TRAIL_COLORS,
       }),
     );
@@ -537,12 +542,13 @@ export class UnitPass {
       }
       const isMissile = MISSILE_TYPES.has(unit.unitType);
 
+      // Missile carriers and SAM carriers share one hull size: the midpoint of
+      // their old 1.2x / 1.4x scales (scale is +10% per step, so 3 = 1.3x).
       const scale =
-        unit.unitType === UT_MISSILE_SHIP
-          ? 2
-          : unit.unitType === UT_MISSILE_DEFENSE_SHIP
-            ? 4
-            : 0;
+        unit.unitType === UT_MISSILE_SHIP ||
+        unit.unitType === UT_MISSILE_DEFENSE_SHIP
+          ? 3
+          : 0;
 
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;

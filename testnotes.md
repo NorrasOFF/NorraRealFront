@@ -1479,3 +1479,95 @@ Verification: `npx tsc --noEmit`, `npm run lint` and Prettier clean.
 `tests/server`: 803 passed, only the three documented pre-existing failures.
 `TranslationSystem` still fails only on the four documented unused keys;
 `EnJsonSorted` passes.
+
+## Escorted naval invasion is one armoured transport (warship hull)
+
+The `boat_escort` radial option sends a **single `TransportShip`** whose
+`maxHealth` is overridden to the warship hull (1000). The troops live on that
+same unit, so the boat and the "escort" can never separate: losing the hull
+loses the invasion.
+
+Because the unit is still a `TransportShip`:
+
+- The defender receives the usual `NAVAL_INVASION_INBOUND` notice with the real
+  troop count, the incoming/outgoing boat rows, the destination in shared unit
+  state, and cancel/retreat keep working. (The old warship-as-boat design was
+  filtered out of the boat lists and reported `(0)` troops.)
+- Enemy warships target it as a transport; because `hasHealth()` is now true,
+  they keep firing instead of treating it as a one-shot boat.
+- Destruction records a boat loss (`boatDestroyTroops`) and the transport
+  `UNIT_DESTROYED` message, not a warship loss.
+- Cost is the normal escalating warship price (`min(750_000, (count + 1) *
+250_000)`), charged once via `removeGold` before `buildUnit` (a TransportShip
+  itself costs `0n`). The radial option is disabled when unaffordable and uses
+  the battleship icon with an updated title/description tooltip.
+
+Implementation notes:
+
+- `UnitParamsMap[TransportShip]` gained `maxHealth?`. `UnitImpl` keeps it in
+  `_maxHealthOverride`, uses it for `_health`, `maxHealth()` and `hasHealth()`,
+  captures it as optional `UnitCheckpoint.maxHealthOverride` (omitted when
+  unset; `CHECKPOINT_VERSION` stays 5) and folds it into `hash()`. Ordinary
+  boats are unchanged: no `maxHealth` -> `hasHealth()` false and one shell
+  kills them.
+- `escortWarshipId` / `escortExecutionAdded` / `ensureEscortExecution()` remain
+  only to resume checkpoints written by the brief transport+warship design;
+  new invasions never create a second unit.
+- Legacy warship-as-boat saves still restore through
+  `isLegacyEscortWarship()` / `boatTroops()`.
+
+Tests: `tests/core/TransportShipEscort.test.ts` (single unit, 1000 HP,
+defender notice points at the boat with real troops, survives shells, ordinary
+boats stay one-shot, hull cost charged once, checkpoint round-trip with the
+hull) and the `boatMenuElement` block in
+`tests/client/graphics/RadialMenuElements.test.ts`.
+
+Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean. Full-suite
+failures are the documented environment-only `localStorage` ones plus the
+pre-existing `DeleteUnitExecution`, `LiveTradeRevenue`, `NukeTrajectory` and
+`GenerateNginxUpstream` failures.
+
+## Warship targeting: trade ships are the only deprioritised class
+
+`WarshipExecution.findBestTarget` now assigns **priority 0 to every combat and
+transport ship** (warship, missile ship, missile-defense ship, **and transport
+ship**) and **priority 1 only to trade ships**. Selection is
+`(priority, distSquared)` with the deterministic nearest-first / lowest-id
+tie-break from `UnitGrid.nearbyUnits`, so a nearby landing transport now
+outranks a distant warship instead of losing to it by class. Fleets and
+retreating ships use the same helper (they never include trade ships), so they
+simply take the nearest valid ship.
+
+Tests: `tests/Warship.test.ts` ("Warship targets the nearest combat or transport
+ship regardless of type" and "Warship prefers a combat or transport ship over a
+nearer trade ship"). Verified `tests/core` + `tests/Warship.test.ts`: 506
+passed, only the documented pre-existing `SAMLauncherExecution` failure.
+
+## Missile/SAM warship sprites and common size
+
+- `UnitPass` now renders `MissileShip` and `MissileDefenseShip` at scale step
+  **3 (1.3x)**, the midpoint of their old 1.2x / 1.4x steps. `Warship` stays at
+  1.0x.
+- New 11x11 grayscale sprites: `resources/sprites/missileship.png` (dark
+  triangle ring) and `resources/sprites/missiledefenseship.png` (dark square
+  ring). Both keep the current 180/70 palette and the small map-coloured centre;
+  `resources/sprites/warship.png` is unchanged. `SpriteLoader` maps the two new
+  types to their own files.
+- `resources/atlases/unit-atlas.png` grew from 12 to **14 columns** (156x13 ->
+  182x13). Columns 12/13 are the two new 11x11 sprites, centred at
+  `(col*13+1, 1)` like the existing warship cell; columns 0-11 are byte-identical
+  to the previous atlas. The atlas generator is not in this repo, so the two
+  columns were appended to the existing image rather than rebuilding it.
+- `UnitPass.UNIT_ORDER` appends the two types at the end (so existing column
+  indices stay put), `ATLAS_COLS` becomes 14, and the shader receives
+  `MISSILE_SHIP_COL` / `MISSILE_DEFENSE_SHIP_COL` (warship-family cosmetic) and
+  `TRAIN_LAST_COL` (so the train cosmetic range does not swallow the new
+  columns). `unit.frag.glsl` checks the three warship-family columns explicitly
+  and the train range as `TRAIN_FIRST_COL..TRAIN_LAST_COL`.
+- Concept/reference files live in `docs/art/`; the reserved plus design is
+  `docs/art/future-unit-plus-11x11.png` and is not rendered.
+
+Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean; the atlas's
+first 12 columns were pixel-compared against `HEAD` (0 differences) and columns
+12/13 against the new sprite PNGs (0 differences); `node e2e/run.mjs --map
+Benelux --bots 10` SMOKE OK.

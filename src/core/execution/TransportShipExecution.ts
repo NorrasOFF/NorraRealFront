@@ -21,6 +21,7 @@ import {
 import { transportShipStagger } from "../pathfinding/PathfinderStagger";
 import { PathStatus } from "../pathfinding/types";
 import { AttackExecution } from "./AttackExecution";
+import { WarshipExecution } from "./WarshipExecution";
 
 export interface TransportShipExecutionCheckpoint {
   attackerId: PlayerID;
@@ -47,6 +48,18 @@ export interface TransportShipExecutionCheckpoint {
    * the process-global counter (which would depend on restore ordering).
    */
   stagger: number;
+  /**
+   * Legacy/intermediate-save compatibility: an escort invasion saved while the
+   * design briefly used a separate warship. New invasions are a single
+   * armoured transport and never set this.
+   */
+  escortWarshipId?: number | null;
+  /**
+   * Whether a legacy separate escort's `WarshipExecution` has been registered.
+   * A checkpoint can be taken between `init` and the first tick, before the
+   * execution was added; restoring then must add it exactly once.
+   */
+  escortExecutionAdded?: boolean;
 }
 
 export class TransportShipExecution implements Execution {
@@ -69,6 +82,9 @@ export class TransportShipExecution implements Execution {
   private boat: Unit;
   private motionPlanId = 1;
   private motionPlanDst: TileRef | null = null;
+  /** Legacy separate-escort unit restored from an intermediate checkpoint. */
+  private escortWarship: Unit | undefined;
+  private escortExecutionAdded = false;
 
   private originalOwner: Player;
   private stagger: number;
@@ -104,9 +120,8 @@ export class TransportShipExecution implements Execution {
     this.initialized = true;
 
     if (
-      !this.escort &&
       this.attacker.unitCount(UnitType.TransportShip) >=
-        mg.config().boatMaxNumber()
+      mg.config().boatMaxNumber()
     ) {
       mg.displayMessage(
         "events_display.no_boats_available",
@@ -154,9 +169,7 @@ export class TransportShipExecution implements Execution {
       return;
     }
 
-    const src = this.escort
-      ? this.attacker.canBuild(UnitType.TransportShip, this.dst)
-      : this.attacker.canBuild(UnitType.TransportShip, this.dst);
+    const src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
 
     if (src === false) {
       console.warn(
@@ -168,26 +181,35 @@ export class TransportShipExecution implements Execution {
 
     this.src = src;
 
+    // The escort option is a single armoured transport: a TransportShip hull
+    // with the health of a Warship. One unit means the enemy's standard
+    // naval-invasion notice/attack/destination UI applies unchanged, and the
+    // troops can never outlive (or be stranded by) a separate escort.
     if (this.escort) {
-      // Create a warship that carries troops — no combat, just transports.
       const escortCost = this.mg
         .unitInfo(UnitType.Warship)
         .cost(this.mg, this.attacker);
       if (this.attacker.gold() < escortCost) {
+        // The player picked the escorted option but cannot pay for the hull;
+        // abort instead of silently sending an unescorted boat.
         this.active = false;
         return;
       }
+      // A TransportShip's own cost is 0, so charge the warship price for the
+      // armoured hull here (exactly once).
       this.attacker.removeGold(escortCost);
-      this.attacker.removeTroops(this.troops);
-      this.boat = this.attacker.buildUnit(UnitType.Warship, this.src, {
-        patrolTile: this.src,
-      });
-    } else {
-      this.boat = this.attacker.buildUnit(UnitType.TransportShip, this.src, {
-        troops: this.troops,
-        targetTile: this.dst,
-      });
     }
+
+    this.boat = this.escort
+      ? this.attacker.buildUnit(UnitType.TransportShip, this.src, {
+          troops: this.troops,
+          targetTile: this.dst,
+          maxHealth: this.mg.unitInfo(UnitType.Warship).maxHealth ?? 1000,
+        })
+      : this.attacker.buildUnit(UnitType.TransportShip, this.src, {
+          troops: this.troops,
+          targetTile: this.dst,
+        });
 
     const fullPath = this.pathFinder.findPath(this.src, this.dst) ?? [this.src];
     if (fullPath.length === 0 || fullPath[0] !== this.src) {
@@ -245,6 +267,8 @@ export class TransportShipExecution implements Execution {
         motionPlanDst: this.motionPlanDst,
         pathFinder: this.initialized ? this.pathFinder.snapshot() : null,
         stagger: this.stagger,
+        escortWarshipId: this.escortWarship?.id() ?? null,
+        escortExecutionAdded: this.escortExecutionAdded,
       } satisfies TransportShipExecutionCheckpoint,
     };
   }
@@ -276,6 +300,11 @@ export class TransportShipExecution implements Execution {
     this.motionPlanId = data.motionPlanId;
     this.motionPlanDst = data.motionPlanDst;
     this.stagger = data.stagger ?? data.pathFinder?.stagger ?? 0;
+    this.escortWarship =
+      data.escortWarshipId === null || data.escortWarshipId === undefined
+        ? undefined
+        : game.unit(data.escortWarshipId);
+    this.escortExecutionAdded = data.escortExecutionAdded ?? false;
     if (data.boatId === null) {
       this.boat = undefined as unknown as Unit;
     } else {
@@ -296,6 +325,7 @@ export class TransportShipExecution implements Execution {
   }
 
   tick(ticks: number) {
+    this.ensureEscortExecution();
     if (this.dst === null) {
       this.active = false;
       return;
@@ -347,7 +377,7 @@ export class TransportShipExecution implements Execution {
         console.warn(
           `TransportShipExecution: retreating but no retreat destination found`,
         );
-        this.attacker.addTroops(this.escort ? this.troops : this.boat.troops());
+        this.attacker.addTroops(this.boatTroops());
         this.boat.delete(false);
         this.active = false;
         return;
@@ -366,15 +396,13 @@ export class TransportShipExecution implements Execution {
         // If the destination was nuked into water while the boat was en route,
         // don't attempt to conquer it — refund the troops and disband the boat.
         if (this.mg.isWater(this.dst)) {
-          this.attacker.addTroops(
-            this.escort ? this.troops : this.boat.troops(),
-          );
+          this.attacker.addTroops(this.boatTroops());
           this.boat.delete(false);
           this.active = false;
           return;
         }
         if (this.mg.owner(this.dst) === this.attacker) {
-          const survivors = this.escort ? this.troops : this.boat.troops();
+          const survivors = this.boatTroops();
           this.attacker.addTroops(survivors);
           this.boat.delete(false);
           this.active = false;
@@ -385,7 +413,7 @@ export class TransportShipExecution implements Execution {
           return;
         }
         this.attacker.conquer(this.dst);
-        const landingTroops = this.escort ? this.troops : this.boat.troops();
+        const landingTroops = this.boatTroops();
         if (this.target.isPlayer() && this.attacker.isFriendly(this.target)) {
           this.attacker.addTroops(landingTroops);
         } else {
@@ -416,7 +444,7 @@ export class TransportShipExecution implements Execution {
         console.warn(
           `TransportShip path not found: boat@(${map.x(boatTile)},${map.y(boatTile)}) -> dst@(${map.x(this.dst)},${map.y(this.dst)}), attacker=${this.attacker.id()}, target=${this.target.id()}`,
         );
-        const refundTroops = this.escort ? this.troops : this.boat.troops();
+        const refundTroops = this.boatTroops();
         this.attacker.addTroops(refundTroops);
         this.boat.delete(false);
         this.active = false;
@@ -453,18 +481,52 @@ export class TransportShipExecution implements Execution {
     return this.active;
   }
 
+  /**
+   * Register the execution of a legacy separate escort restored from an
+   * intermediate checkpoint. New invasions have no second unit, so
+   * `escortWarship` stays undefined and this is a no-op. Deferred from
+   * `restoreCheckpoint` because executions queued while another execution is
+   * initialising are dropped by `GameImpl.executeNextTick`.
+   */
+  private ensureEscortExecution(): void {
+    if (!this.escort || this.escortExecutionAdded) return;
+    if (this.escortWarship === undefined || !this.escortWarship.isActive()) {
+      return;
+    }
+    this.escortExecutionAdded = true;
+    this.mg.addExecution(new WarshipExecution(this.escortWarship));
+  }
+
   private isRetreating(): boolean {
-    return this.escort
-      ? this.retreating
-      : this.boat.transportShipState().isRetreating;
+    // Checkpoints written before the escort rework captured the escort as a
+    // single troops-carrying warship with no transport-ship state. Keep those
+    // saves resumable by reading the execution-level retreat flag instead.
+    if (this.isLegacyEscortWarship()) {
+      return this.retreating;
+    }
+    return this.boat.transportShipState().isRetreating;
   }
 
   private setRetreating(value: boolean): void {
-    if (this.escort) {
+    if (this.isLegacyEscortWarship()) {
       this.retreating = value;
-    } else {
-      this.boat.updateTransportShipState({ isRetreating: value });
+      return;
     }
+    this.boat.updateTransportShipState({ isRetreating: value });
+  }
+
+  /**
+   * True when restoring an in-flight escort invasion saved by the old
+   * single-warship design (the boat unit is a warship, troops live on the
+   * execution rather than in transport-ship state).
+   */
+  private isLegacyEscortWarship(): boolean {
+    return this.escort && this.boat.type() === UnitType.Warship;
+  }
+
+  /** Troops still aboard the invasion (legacy escorts keep them on the execution). */
+  private boatTroops(): number {
+    return this.isLegacyEscortWarship() ? this.troops : this.boat.troops();
   }
 
   private rejectIncomingAllianceRequests(target: Player) {

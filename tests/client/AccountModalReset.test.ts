@@ -235,7 +235,7 @@ describe("AccountModal — local password reset", () => {
     buttonByText(modal, "account_modal.local_create_account")!.click();
     await settle(modal);
 
-    expect(localRegister).toHaveBeenCalledWith("Alice", "correct horse");
+    expect(localRegister).toHaveBeenCalledWith("Alice", "correct horse", "");
     expect(modal.textContent).toContain("WXYZ-2345-6789-ABCD-EFGH");
     expect(modal.textContent).toContain(
       "account_modal.local_recovery_code_title",

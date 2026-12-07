@@ -1,126 +1,118 @@
-# Handoff — ranked leaderboard refresh-on-open (Nine Islands result was recorded)
+# Handoff — club membership gate on local sign-in
 
 > Future sessions: this file holds the current handoff. Overwrite it rather than
 > appending; keep only the latest handoff. Write one only when the session leaves
 > open items or partially verified work.
 
-Companion notes: `testnotes.md`. This session has no new `testnotes.md` section
-yet; the points worth keeping are below.
+Companion notes: `testnotes.md` (no section for this work yet), and the club
+spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 
 ## 1. Where things are
 
-- Repo: `C:\Users\ai51940\OpenFrontIO`, branch `defense-post-priority`.
-- Token `H:\Documents\Hexfront-token.txt` authenticates as **`hexfront-dev`**
-  (fine-grained; it can push `hexfront-dev/NorraRealFront-Remus-` but **403s**
-  on `NorrasOFF/NorraRealFront`). `H:\Documents\Norrasoff-token.txt` is the same
-  GitHub user with access to `NorrasOFF/NorraRealFront`; use it for any merge
-  or PR there.
+- Repo `C:\Users\ai51940\OpenFrontIO`, branch `defense-post-priority`.
+- Token `H:\Documents\Hexfront-token.txt` authenticates as `hexfront-dev`.
 - Ship target: `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`
   (`git push origin HEAD:main`; use a credential-in-URL remote because the
   credential-manager prompts fail in this shell).
-- Earlier work is already merged into `NorrasOFF/NorraRealFront` `main`
-  (cherry-picked; the fork has the same content under different hashes): "List
-  verified names only on the topplist and drop its rating fields", the
-  games-count move to the player profile, and the handoff notes. PR #42
-  (password reset) is merged too (`ae2a0ac6d`).
-- Fix commit: `9d6b28563` "Refresh the ranked leaderboard when the modal is
-  reopened" — pushed to `origin/main`, and merged into `NorrasOFF/NorraRealFront`
-  `main` via PR #43 (`517d49034`).
-- Live app: Fly app `openfrontio`, still **release v198 (Nov 17 2026 11:30)**.
-  The fix is **not live**. Deploy from `NorrasOFF/NorraRealFront` `main`.
+- Live app: Fly app `openfrontio`, built from `NorrasOFF/NorraRealFront` `main`.
+  This work is **not** there and **not** live.
+- The real member list lives only in `auth-data/club-roster.csv` (gitignored)
+  and on the Fly volume. It must never be committed: the repo is public and the
+  list is minors' school email addresses.
 
-## 2. What was reported and what actually happened
+## 2. What landed
 
-Report: "played a ranked lobby on Nine Islands yesterday, results did not show on
-the leaderboard, nobody got any points; the website is updated but not the game
-leaderboard."
+1. **Server-side roster** (`src/server/ClubRoster.ts`). Reads a CSV/JSON roster
+   from `CLUB_ROSTER_PATH` (default `AUTH_DIR/club-roster.csv`) or
+   `CLUB_ROSTER_URL`, caches it for `CLUB_ROSTER_TTL_MS` (default 5 min), and
+   keeps the last good snapshot if a refresh fails. A roster that loads zero
+   addresses is treated as unavailable, not as an empty club. Emails are
+   normalized (trim + lowercase), never logged, never returned to clients. A
+   `docs.google.com/spreadsheets/d/<id>/edit` URL is rewritten to its CSV
+   export; the sheet must be link-viewable (or published).
+2. **Gate** (`src/server/LocalAuth.ts`). `CLUB_MEMBERS_ONLY=1` makes
+   `/api/auth/register` and `/api/auth/login` require `email`. Registration
+   checks the roster before creating the account. Login verifies the password
+   first, then the roster, and only then creates a session (so no refresh token
+   is issued to a non-member and the roster cannot be probed without a valid
+   password). Codes: `invalid_email` 400, `club_membership_required` 403 with
+   `{ formUrl }`, `club_roster_unavailable` 503.
+3. **Client** (`src/client/Auth.ts`, `AccountModal.ts`). Sign-in/registration
+   has a "School email (club members)" field; a 403 renders the message plus an
+   "Open the membership form" link from the response. `en.json` gained
+   `local_club_join`, `local_club_membership_required`,
+   `local_club_roster_unavailable`, `local_email_placeholder`,
+   `local_invalid_email` (sorted).
+4. **Config docs** in `example.env`; `club-roster.*` added to `.gitignore`
+   (defence in depth; `auth-data/` was already ignored).
+5. **Seed**: the 12 Excel rows were exported by the owner into the Google
+   Sheet (the workbook is 12 members + a header row, not 13 members).
+6. **Private-sheet verifier** (`CLUB_VERIFY_URL` + `CLUB_VERIFY_TOKEN`). When
+   set, this mode wins over the file/CSV roster: `check()` POSTs
+   `{ token, email }` to a Google Apps Script Web App that reads the private
+   sheet and answers `{ member: boolean }`. Nothing is cached, the address is
+   never logged, and the game never receives the list. An HTTP/JSON error
+   returns `unavailable` (503). The token travels in the body because Apps
+   Script web apps do not expose request headers.
 
-Findings on the live deployment (read-only checks):
+## 3. Verification
 
-- The saved lobby is `y6AwGVkg` — label `Nine Islands · Remus`, 9 players,
-  `ranked: true`, FFA, nations default, 49 275 turns, last saved 2026-11-23
-  16:19, rated at **17:17** the same day.
-- `/data/auth/ranked-ratings.json` has `appliedMatches: ["U5ZyD2u7",
-"y6AwGVkg"]`; all nine participants have a bumped `games`/`updatedAt`
-  (17:17). **No points were missing and no manual entry is needed.**
-- All nine were rated. Nine Islands placements/awards (award = 100 − 5·(place−1)):
+- `npx tsc --noEmit`, `npm run lint`, Prettier clean.
+- New tests pass (31 across 5 files): `tests/server/ClubRoster.test.ts`,
+  `tests/server/LocalAuthClubGate.test.ts`,
+  `tests/client/AccountModalClubGate.test.ts`, plus the existing
+  `LocalAuthRoutes` and `AccountModalReset` suites.
+- `tests/server`: 823 passed, only the three documented pre-existing failures
+  (`GameServerPhase`, `GameServerWire` golden, `HostedLobbyListing`).
+- `TranslationSystem` still fails only on the four documented unused keys;
+  `EnJsonSorted` passes.
+- Not browser-tested: the component test covers the modal, the route test covers
+  the wire. A real local-auth + gate run needs `LOCAL_AUTH=1`,
+  `CLUB_MEMBERS_ONLY=1` and the dev server.
 
-  | place | player (account)                  | award | pre → post |
-  | ----: | --------------------------------- | ----: | ---------: |
-  |     1 | Monstergroda                      |   100 |   95 → 195 |
-  |     2 | adrian1 (joined as Lampskene)     |    95 |   90 → 185 |
-  |     3 | ali_ce                            |    90 |     0 → 90 |
-  |     4 | Remus (joined as Tage Trampolin)  |    85 |  100 → 185 |
-  |     5 | TheBohmenienEmpire                |    80 |   80 → 160 |
-  |     6 | ooo (joined as Vackrajoel)        |    75 |     0 → 75 |
-  |     7 | BonansFall (joined as BönansFall) |    70 |     0 → 70 |
-  |     8 | bing chilling                     |    65 |     0 → 65 |
-  |     9 | Type shyte                        |    60 |     0 → 60 |
+## 4. Open items (blocking the feature, not the code)
 
-  (`GabeeGaboo`/Erling Haaland did not play; they stay at 85 from `U5ZyD2u7`.)
-  The pre-game ladder was the five `U5ZyD2u7` players, so the in-game top-five
-  after the game is mostly the same names in a slightly different order — which
-  is why it looked unchanged when no point values are shown.
+- **Sheet**: “Riktiga Off-medlemslista”. It is **private** (`export?format=csv`
+  and `gviz/tq` return 401 without a login), so never set `CLUB_ROSTER_URL`
+  against it. The link and tab gid are in `auth-data/club-sheet.txt`
+  (gitignored); never commit the link, the sheet ID or a copy of the sheet.
+  The link was briefly in this file on a public repo; it is not a credential,
+  but it remains in git history.
+- **Apps Script not deployed yet.** Paste the Web App (Execute as: me, Access:
+  anyone; the shared token is checked in the POST body), then set
+  `CLUB_VERIFY_URL` (the `/exec` URL) and `CLUB_VERIFY_TOKEN` as Fly secrets,
+  plus `CLUB_MEMBERS_ONLY=1`. The script selects the tab by
+  `getSheetId() === 2001471094` and the email column by `/mail|e-?post/i`.
+- **Contents**: the form writes to this sheet; the 12 Excel members must be
+  present there too (the owner exported them). If the tab is empty of the old
+  members, they cannot sign in.
+- **Anyone can submit the form.** The form asks for an email as free text and
+  the server trusts every row, so a fake submission becomes a login. Recommend
+  an `approved`/`godkänd` column that the script requires, or manual review.
+  Not implemented.
+- **No email is bound to an account** (by design: "not stored anywhere"). Two
+  accounts can use the same listed address, and removing a member does not end
+  their session — refresh tokens live 30 days and `/api/auth/refresh` does not
+  re-check. Revocation needs a stored email hash or account deletion.
+- **Deploy**: this code is on the Remus fork only. It must be cherry-picked to
+  `NorrasOFF/NorraRealFront` `main` before the Fly app can use it; then set the
+  two verifier secrets and `CLUB_MEMBERS_ONLY=1`, and test a member and a
+  non-member on the live site.
+- 13th-member discrepancy resolved: the sheet is header + 12 rows.
 
-- Root cause of "not the game leaderboard": the `leaderboard-modal` element is
-  static in `index.html` and lives for the whole page session. `ensureLoaded()`
-  early-returned once `hasLoadedPlayers` was set, so a board opened before the
-  match never refetched after it; only a full reload did. The website fetches
-  `/api/leaderboard/ranked` on every page load, which is why it was current.
-  Reproduced in headless Chrome against the live site: two opens produced **one**
-  request and identical rows.
+## 5. Security notes (carried into the answer to the owner)
 
-## 3. What landed (commit `9d6b28563`)
-
-- `LeaderboardPlayerList.refreshIfStale()`: after `REFRESH_INTERVAL_MS` (15 s) it
-  fetches page 1 again and swaps the rows in place. The old rows stay visible
-  while the request runs, and a failed refresh keeps them (no error screen).
-  A `refreshing` guard collapses the `onOpen` + `onTabEnter` pair (and rapid
-  toggling) into one request. Page-1-only is sufficient: `TOP_PLAYER_LIMIT = 5`
-  and the page size is 50, so the visible rows never come from page 2.
-- `LeaderboardModal` calls `refreshIfStale()` on open/tab enter instead of
-  `ensureLoaded()`.
-- `en.json`: `leaderboard_modal.refresh_time` is now "Updates when opened" (it
-  previously claimed "Refreshed every 1 hour", which was false).
-- Tests: `tests/client/LeaderboardModal.test.ts` gained "Refresh on open"
-  (refetch after the window with in-place swap, no refetch inside it, failed
-  refresh keeps rows, open/tab-enter collapse, modal open wiring). 20 tests in
-  that file pass.
-
-Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean;
-`EnJsonSorted` + `LeaderboardModal` (20 tests) pass. Headless Chrome on a local
-dev server: first open 1 request, immediate reopen still 1, reopen after 16 s
-refetches (the dedupe guard was added after that run and is covered by the unit
-test).
-
-Deliberate design that was **not** changed: the ladder publishes no Elo
-(`RankedLeaderboardEntrySchema` has rank/total/public_id/accountUsername), the
-in-game list is capped at the verified top 5, and players outside the top 5 are
-not pinned. Point values remain hidden by an earlier session's decision.
-
-## 4. Open items
-
-- **Deploy** (nothing live). `9d6b28563` (as `517d49034`) is merged into
-  `NorrasOFF/NorraRealFront` `main`; run `flyctl deploy` from that checkout, or
-  ask the owner to. A deploy restarts the machine and drops games in progress,
-  so it was not done unilaterally. `FLY_API_TOKEN` is available in
-  `H:\Documents\fly-token.txt`; the Fly account is `mmrsjacobsson@gmail.com`.
-- **Points visibility**: if the owner wants the awarded numbers visible again,
-  that is a product change (server payload + leaderboard column) and was left
-  alone. The per-player totals are in section 2.
-- Until the deploy, the workaround for a stale board is a full page reload; the
-  server data is already correct.
-
-## 5. Operational caveats (carried forward)
-
-- `fly.toml` deliberately has `min_machines_running = 0`; the machine auto-stops.
-  Do not set it to 1 without asking the owner.
-- `AUTH_DIR` must stay on the `openfront_auth` volume (`/data/auth`);
-  `ranked-ratings.json` and `accounts.json` live there. Player saves live in
-  `/data/saves/w0`.
-- `LOCAL_AUTH` returns `usernameStatus: "indefinite"` for every local account, so
-  in this deployment every signed-in account counts as verified; the visible
-  effect is account usernames replacing typed-in join names. Do not "fix" this
-  without checking with the owner.
-- The `Hexfront-token.txt` PAT cannot push to `NorrasOFF/NorraRealFront` (403);
-  `H:\Documents\norrasoff-token.txt` is the same GitHub user with org access.
+- The roster file is plaintext on the machine/volume; anyone with `flyctl`
+  access (`H:\Documents\fly-token.txt`) can read it via `fly ssh console`.
+  Volume snapshots retain old copies. The verifier mode avoids this entirely:
+  only the URL and token live on Fly, and only one address is sent per login.
+- The app exposes no endpoint that returns roster contents — only a boolean and
+  the public form URL. Emails are not in `accounts.json`, the JWT, the client
+  bundle or the logs.
+- This is a membership gate, not authentication: school addresses are
+  predictable, so a valid account holder can type someone else's address. Do
+  not treat it as proof of identity.
+- `LOCAL_AUTH` still reports `usernameStatus: "indefinite"` for every account
+  (see the previous handoff caveat); do not change that without the owner.
+- `fly.toml` keeps `min_machines_running = 0`; `AUTH_DIR` must stay on the
+  `openfront_auth` volume.

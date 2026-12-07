@@ -284,6 +284,11 @@ export interface UnitParamsMap {
   [UnitType.TransportShip]: {
     troops?: number;
     targetTile?: TileRef;
+    /**
+     * Escort variant: base max health for this boat. The escort invasion is a
+     * single transport with a warship's hull instead of a separate escort unit.
+     */
+    maxHealth?: number;
   };
 
   [UnitType.Warship]: {
