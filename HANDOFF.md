@@ -10,19 +10,21 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 ## 1. Where things are
 
 - Repo `C:\Users\ai51940\OpenFrontIO`, branch `defense-post-priority`.
-- Token `H:\Documents\Hexfront-token.txt` authenticates as `hexfront-dev`.
+- Token `H:\Documents\Hexfront-token.txt` has **expired** (GitHub 401 since
+  ~6 Dec). `H:\Documents\norrasoff-token.txt` is valid for the same account and
+  is used for pushes and PRs.
 - Ship target: `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`
   (`git push origin HEAD:main`; use a credential-in-URL remote because the
   credential-manager prompts fail in this shell).
 - Live app: Fly app `openfrontio`, built from `NorrasOFF/NorraRealFront` `main`.
-  **Deployed 2026-12-07** (v203, image
-  `deployment-01M98CHE52TD3WXKQYSW1Q6A50`) with PR #44 and PR #45.
-  `AUTH_SESSIONS_VALID_AFTER=1796651940` is set, so every session older than
-  that was signed out. The club gate is still **off** (`CLUB_MEMBERS_ONLY` is
-  not set), so sign-in currently needs only username and password.
-- The real member list lives only in `auth-data/club-roster.csv` (gitignored)
-  and on the Fly volume. It must never be committed: the repo is public and the
-  list is minors' school email addresses.
+  **Deployed 2026-12-07** (v204, image
+  `deployment-01M98CHE52TD3WXKQYSW1Q6A50`) with PR #44 and PR #45. The club gate
+  is **on** (`CLUB_MEMBERS_ONLY=1`) and `AUTH_SESSIONS_VALID_AFTER=1796655064`
+  forced every session through it.
+- The member list lives only in the private Google Sheet (link in
+  `auth-data/club-sheet.txt`, gitignored). `auth-data/club-verify.txt` holds the
+  Apps Script `/exec` URL and token. Both are gitignored and must never be
+  committed: the repo is public and the list is minors' school email addresses.
 
 ## 2. What landed
 
@@ -78,27 +80,22 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
 - Not browser-tested: the component test covers the modal, the route test covers
   the wire. A real local-auth + gate run needs `LOCAL_AUTH=1`,
   `CLUB_MEMBERS_ONLY=1` and the dev server.
+- **Live end-to-end (2026-12-07)**: all 12 Excel addresses return
+  `member: true`, a probe returns `false`; `POST /api/auth/register` with an
+  unlisted address returns 403 + `formUrl`, and with a listed address + a short
+  password returns 400 `invalid_password` (gate passed, no account created).
+  The live client bundle contains `local_club_join` and “School email (club
+  members)”.
 
 ## 4. Open items (blocking the feature, not the code)
 
-- **Sheet**: “Riktiga Off-medlemslista”. It is **private** (`export?format=csv`
-  and `gviz/tq` return 401 without a login), so never set `CLUB_ROSTER_URL`
-  against it. The link and tab gid are in `auth-data/club-sheet.txt`
-  (gitignored); never commit the link, the sheet ID or a copy of the sheet.
-  The link was briefly in this file on a public repo; it is not a credential,
-  but it remains in git history.
-- **Apps Script not deployed yet.** Paste the Web App (Execute as: me, Access:
-  anyone; the shared token is checked in the POST body), then set
-  `CLUB_VERIFY_URL` (the `/exec` URL) and `CLUB_VERIFY_TOKEN` as Fly secrets,
-  plus `CLUB_MEMBERS_ONLY=1`. The script selects the tab by
-  `getSheetId() === 2001471094` and the email column by `/mail|e-?post/i`.
-- **Contents**: the form writes to this sheet; the 12 Excel members must be
-  present there too (the owner exported them). If the tab is empty of the old
-  members, they cannot sign in.
-- **Before enabling the club gate**, set `AUTH_SESSIONS_VALID_AFTER` to the
-  current time (and restart) so every pre-gate session is forced through
-  sign-in. Otherwise an existing session skips the email check for up to 30
-  days.
+- **Verifier is live.** The Apps Script Web App (Execute as me, access anyone)
+  reads the sheet and answers one boolean; the token travels in the POST body.
+  `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN` and `CLUB_MEMBERS_ONLY=1` are Fly
+  secrets. The URL/token are in `auth-data/club-verify.txt` (gitignored). The
+  script selects the tab by `getSheetId() === 2001471094` and the email column
+  by `/mail|e-?post/i`.
+- **Contents**: all 12 Excel members were verified present on 2026-12-07.
 - **Anyone can submit the form.** The form asks for an email as free text and
   the server trusts every row, so a fake submission becomes a login. Recommend
   an `approved`/`godkänd` column that the script requires, or manual review.
@@ -107,22 +104,25 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
   accounts can use the same listed address, and removing a member does not end
   their session — refresh tokens live 30 days and `/api/auth/refresh` does not
   re-check. Revocation needs a stored email hash or account deletion.
-- **Club gate is not enabled yet.** Deploy the Apps Script Web App from §4,
-  then set `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN` and `CLUB_MEMBERS_ONLY=1`.
-  **Bump `AUTH_SESSIONS_VALID_AFTER` again in the same change**: everyone who
-  signed in after `1796651940` has a session that would otherwise skip the
-  email check. Test a member and a non-member on the live site.
-- **Current deploy**: v203 from `a5467d0`; the client bundle contains the club
-  strings and the server reads the cutoff. `fly.toml` keeps
-  `min_machines_running = 0`.
+- **Forgot-password bypass**: `POST /api/auth/reset` does not check the roster,
+  so an existing account can reset with its recovery code and receive a session
+  without the email. Not fixed.
+- **Accounts not on the list are locked out** of both login and registration
+  while the gate is on.
+- **Token**: the current value is human-readable and contains non-ASCII. It
+  works, but rotate to a 64-hex token if it was shared: change `TOKEN` in the
+  script, deploy a new version (URL stays the same), then update the Fly secret.
+- **Current deploy**: v204 from `a5467d0` plus the secret change. Cutoffs used:
+  `1796651940`, then `1796655064`. Set a later value to force re-login again.
+  `fly.toml` keeps `min_machines_running = 0`.
 - 13th-member discrepancy resolved: the sheet is header + 12 rows.
 
 ## 5. Security notes (carried into the answer to the owner)
 
-- The roster file is plaintext on the machine/volume; anyone with `flyctl`
-  access (`H:\Documents\fly-token.txt`) can read it via `fly ssh console`.
-  Volume snapshots retain old copies. The verifier mode avoids this entirely:
-  only the URL and token live on Fly, and only one address is sent per login.
+- Verifier mode keeps the list in Google; Fly holds only the URL and token and
+  receives one boolean per login. A leaked URL without the token is inert; URL +
+  token is a membership oracle (one guessed address at a time), not a download.
+  Volume snapshots and `auth-data` never contain the list.
 - The app exposes no endpoint that returns roster contents — only a boolean and
   the public form URL. Emails are not in `accounts.json`, the JWT, the client
   bundle or the logs.
