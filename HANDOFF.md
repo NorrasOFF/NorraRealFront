@@ -15,8 +15,11 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
   (`git push origin HEAD:main`; use a credential-in-URL remote because the
   credential-manager prompts fail in this shell).
 - Live app: Fly app `openfrontio`, built from `NorrasOFF/NorraRealFront` `main`.
-  This work is merged there via PR #44 (`3017386`) and the forced-relogin
-  follow-up PR #45 (`a5467d0`), but **nothing is deployed yet**.
+  **Deployed 2026-12-07** (v203, image
+  `deployment-01M98CHE52TD3WXKQYSW1Q6A50`) with PR #44 and PR #45.
+  `AUTH_SESSIONS_VALID_AFTER=1796651940` is set, so every session older than
+  that was signed out. The club gate is still **off** (`CLUB_MEMBERS_ONLY` is
+  not set), so sign-in currently needs only username and password.
 - The real member list lives only in `auth-data/club-roster.csv` (gitignored)
   and on the Fly volume. It must never be committed: the repo is public and the
   list is minors' school email addresses.
@@ -104,11 +107,14 @@ spreadsheet `Medlemslista Off.xlsx` in the owner's school OneDrive.
   accounts can use the same listed address, and removing a member does not end
   their session — refresh tokens live 30 days and `/api/auth/refresh` does not
   re-check. Revocation needs a stored email hash or account deletion.
-- **Deploy**: merged into `NorrasOFF/NorraRealFront` `main` via PR #44
-  (`3017386`) and PR #45 (`a5467d0`), but nothing is live. Deploy from that
-  checkout, then set `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN`,
-  `CLUB_MEMBERS_ONLY=1` and `AUTH_SESSIONS_VALID_AFTER=<now>`, and test a
-  member and a non-member on the live site.
+- **Club gate is not enabled yet.** Deploy the Apps Script Web App from §4,
+  then set `CLUB_VERIFY_URL`, `CLUB_VERIFY_TOKEN` and `CLUB_MEMBERS_ONLY=1`.
+  **Bump `AUTH_SESSIONS_VALID_AFTER` again in the same change**: everyone who
+  signed in after `1796651940` has a session that would otherwise skip the
+  email check. Test a member and a non-member on the live site.
+- **Current deploy**: v203 from `a5467d0`; the client bundle contains the club
+  strings and the server reads the cutoff. `fly.toml` keeps
+  `min_machines_running = 0`.
 - 13th-member discrepancy resolved: the sheet is header + 12 rows.
 
 ## 5. Security notes (carried into the answer to the owner)
