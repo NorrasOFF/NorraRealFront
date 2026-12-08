@@ -1571,3 +1571,61 @@ Verification: `npx tsc --noEmit`, `npm run lint`, Prettier clean; the atlas's
 first 12 columns were pixel-compared against `HEAD` (0 differences) and columns
 12/13 against the new sprite PNGs (0 differences); `node e2e/run.mjs --map
 Benelux --bots 10` SMOKE OK.
+
+## Warship silhouettes mirror their symbols (triangle / square / plus)
+
+The warship-family sprites were only separable by the dark symbol inside an
+identical round outline. The map-colour body silhouette now matches the symbol:
+
+- `Warship` - unchanged: round body with the dark ring.
+- `MissileShip` - **triangular** body around the dark triangle.
+- `MissileDefenseShip` (SAM ship) - **square** body around the dark square.
+- Reserved `docs/art/future-unit-plus-11x11.png` - **plus** body around the
+  dark plus.
+
+All sprites stay 11x11 with a 1px map-colour border between the dark structure
+and the transparent corners, the small centre diamond, and compass spikes (the
+triangle's top spike is its apex; its bottom row is the wide base). Grids
+(`o` = 180 map colour, `#` = 70 structure, `.` = transparent):
+
+```
+MissileShip                     MissileDefenseShip
+.....o.....                     .....o.....
+....ooo....                     .ooooooooo.
+...ooooo...                     .o#######o.
+...oo#oo...                     .o#######o.
+..oo###oo..                     .o###o###o.
+..o##o##o..                     oo##ooo##oo
+..o##o##o..                     .o###o###o.
+.o##ooo##o.                     .o#######o.
+.o##ooo##o.                     .o#######o.
+.o#######o.                     .ooooooooo.
+ooooooooooo                     .....o.....
+```
+
+`MissileShip` is `UnitType.MissileShip` = `"Missile Ship"` and
+`MissileDefenseShip` is `"Missile Defense Ship"` (the enum values contain
+spaces) - relevant for `uiState.ghostStructure`/e2e driving, not just the enum
+keys.
+
+Files: `resources/sprites/missileship.png`,
+`resources/sprites/missiledefenseship.png` (`warship.png` untouched),
+`resources/atlases/unit-atlas.png` columns 12/13 (cols 0-11 pixel-identical),
+the three `docs/art/*-11x11.png` concept sprites and the four-panel
+`docs/art/warship-symbol-sketch.png`.
+
+No renderer change: `UnitPass` keeps the 1.3x (`scale = 3`) for both missile
+ships, all atlas columns and shader uniforms are unchanged, and there is no
+wire/schema/checkpoint/simulation change.
+
+Verification:
+
+- Atlas pixel check: 182x13, cols 0-11 identical to `HEAD`, cols 12/13 equal to
+  the new sprite PNGs.
+- `tests/StructureAtlas.test.ts` + `tests/server/PublicAssetManifest.test.ts`:
+  12 passed.
+- `node e2e/run.mjs --map Benelux --bots 10` -> SMOKE OK.
+- Headless Chrome: solo game, built a Port and one of each ship (Warship,
+  Missile Ship, Missile Defense Ship); the circle / triangle / square read
+  distinctly at game scale. Screenshot `e2e/artifacts/sprites-ships.png`; the
+  throwaway driver was deleted.
