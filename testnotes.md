@@ -1629,3 +1629,36 @@ Verification:
   Missile Ship, Missile Defense Ship); the circle / triangle / square read
   distinctly at game scale. Screenshot `e2e/artifacts/sprites-ships.png`; the
   throwaway driver was deleted.
+
+## Battleship-based build/HUD icons for the missile carriers; five invasions
+
+The build menu and the hotbar reused the missile-silo icon for the Missile
+Carrier and the SAM-launcher icon for the Anti Air Missile Carrier. Both now
+use the warship battleship so the three ship cards read as the same family:
+
+- `MissileCarrierIconWhite.svg`: the battleship plus a white badge in the top
+  right (circle r=20 in the 100x100 viewBox, so it is large at the 40px build
+  card and still legible at the 20px hotbar icon) with the missile knocked out
+  of the badge via a mask.
+- `AACCarrierIconWhite.svg`: the battleship over a 0.55-opacity SAM launcher
+  glyph in the background (scaled 3.2x, base hidden behind the hull), so the
+  SAM symbol sits behind the ship instead of in a corner.
+- `HotbarIcons.ts` exposes both; `BuildMenu.ts` and `UnitDisplay.ts` use them
+  for `MissileShip`/`MissileDefenseShip` (`UnitDisplay` was already labelling
+  the two hotkeys "Missile Carrier"/"AAC Carrier").
+- No translation keys or wire/schema changes.
+
+`Config.boatMaxNumber()` is now **5** (was 3), so a player may have five naval
+invasions in flight at once; the 6th transport is refused by
+`TransportShipExecution` and `canBuildTransportShip`, and the
+`events_display.no_boats_available` message already uses the `{max}`
+placeholder. The bot AI reads the same getter, so it is raised too.
+
+Verification:
+
+- `tests/core/game/TransportShipUtils.test.ts` gained "allows five transport
+  ships and refuses a sixth"; 2 passed.
+- `npx tsc --noEmit`, `npm run lint` and Prettier clean.
+- Headless Chrome opened the build menu (Ctrl+click): both new SVGs load
+  (`naturalWidth` 150) and the cards render the badge / background SAM ship.
+  Screenshot `e2e/artifacts/build-menu-icons.png`.

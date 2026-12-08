@@ -27,6 +27,8 @@ import { UIState } from "../../UIState";
 import { renderNumber } from "../../Utils";
 import { GameView } from "../../view";
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
+const missileCarrierIcon = assetUrl("images/MissileCarrierIconWhite.svg");
+const aacCarrierIcon = assetUrl("images/AACCarrierIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
 const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
 const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
@@ -80,14 +82,14 @@ export const buildTable: BuildItemDisplay[][] = [
     },
     {
       unitType: UnitType.MissileShip,
-      icon: missileSiloIcon,
+      icon: missileCarrierIcon,
       description: "Missile Carrier — launches nukes",
       key: "unit_type.missile_ship",
       countable: true,
     },
     {
       unitType: UnitType.MissileDefenseShip,
-      icon: samlauncherIcon,
+      icon: aacCarrierIcon,
       description: "Anti Air Missile Carrier — intercepts nukes",
       key: "unit_type.missile_defense_ship",
       countable: true,

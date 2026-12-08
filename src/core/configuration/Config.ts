@@ -882,7 +882,7 @@ export class Config {
     if (this.isUnitDisabled(UnitType.TransportShip)) {
       return 0;
     }
-    return 3;
+    return 5;
   }
   numSpawnPhaseTurns(): number {
     if (this._gameConfig.gameType === GameType.Singleplayer) {
