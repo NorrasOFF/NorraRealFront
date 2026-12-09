@@ -1713,6 +1713,20 @@ Client / HUD:
 - A build confirmation released off the map edge is ignored instead of
   throwing `Invalid coordinates` (#5709).
 
+Follow-up `5f353c2d8` (trade notification polarity):
+
+- `EventsDisplay.onEmbargoEvent` used to show `events_display.trade_broken`
+  ("X has stopped trading with you") on the embargo `stop` event, i.e. exactly
+  when an embargo is lifted and trade resumes (alliance, manual stop, or the
+  5-minute attack-embargo timeout). It now shows only on `start`.
+- `PlayerImpl.endTemporaryEmbargo` now returns without emitting when no embargo
+  exists. It previously called `stopEmbargo` unconditionally, so the new
+  lift-on-any-alliance-acceptance path emitted a no-op `stop` event on every
+  alliance — which the client rendered as a false "stopped trading" message.
+- Tests: `tests/EmbargoEvent.test.ts` (no-op, temporary lift, manual embargo
+  kept) and a case in `tests/client/EventsDisplayIncoming.test.ts` asserting
+  `start` notifies and `stop` does not.
+
 Tests added/updated: `tests/core/TransportShipEscort.test.ts`,
 `tests/Donate.test.ts`, `tests/DeleteUnitExecution.test.ts`,
 `tests/core/executions/NukeExecution.test.ts`,

@@ -33,6 +33,9 @@ upstream `src/core` -> `packages/*` split makes cherry-picks awkward; map
 - Alliance extensions only work inside the renewal prompt window.
 - Every alliance acceptance (including nations/tribes) lifts attack embargoes;
   manual embargoes stay.
+- Trade-stopped notifications now fire only when an embargo starts, not when it
+  is lifted; a no-op temporary-embargo lift no longer emits an event
+  (follow-up `5f353c2d8`).
 - Inbound missile/naval warnings are translated and missile warnings are
   grouped per sender + bomb type with a count.
 - Player-panel alliances sort by soonest expiry.
