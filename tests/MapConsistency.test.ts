@@ -45,6 +45,7 @@ const EN_JSON_META_KEYS = new Set([
   "all",
   "favorites",
   "random",
+  "atlas",
 ]);
 
 /** Get the en.json "map" section. */

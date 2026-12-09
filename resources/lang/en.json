@@ -1187,6 +1187,7 @@
     "archipelagosea": "Archipelago Sea",
     "arctic": "Arctic",
     "asia": "Asia",
+    "atlas": "Atlas",
     "australia": "Australia",
     "babelmandebstrait": "Bab el-Mandeb Strait",
     "baikal": "Baikal",
@@ -1362,13 +1363,18 @@
     "world": "World"
   },
   "map_component": {
+    "atlas_continental": "Continental",
+    "atlas_regional": "Regional",
+    "atlas_reset": "Reset view",
     "error": "Error",
     "favorite": "Add to favourites",
     "favorites_empty": "Click the star on any map to favourite it",
     "no_results": "No maps found",
     "search_maps": "Search maps...",
     "search_results": "Search Results",
-    "unfavorite": "Remove from favourites"
+    "unfavorite": "Remove from favourites",
+    "zoom_in": "Zoom in",
+    "zoom_out": "Zoom out"
   },
   "map_layers": {
     "brland": "brland",
