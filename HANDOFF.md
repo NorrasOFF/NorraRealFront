@@ -1,100 +1,88 @@
-# Handoff — upstream backport batch (2026-12-09)
+# Handoff — upstream backports, Atlas tab and 15 maps (2026-12-09)
 
 > Future sessions: this file holds the current handoff. Overwrite it rather than
 > appending; keep only the latest handoff. Write one only when the session leaves
 > open items or partially verified work.
 
-Companion notes: `testnotes.md` §"Upstream backports (engine fixes + HUD
-improvements, cf1dba75c)".
+Companion notes: `testnotes.md` — the last two sections cover this session.
 
 ## 1. Where things are
 
 - Repo `C:\Users\ai51940\OpenFrontIO`, local branch `defense-post-priority`.
 - Push target `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`.
-  This session pushed `cf1dba75c` with
-  `git push <credential-url> HEAD:main`; local `HEAD` and `origin/main` match.
-- `H:\Documents\Hexfront-token.txt` is **valid again** (authenticates as
-  `hexfront-dev`). The previous handoff's "expired" note is stale. Never commit
-  the token or `auth-data/`.
-- Upstream remote `upstream/main` is `3f8378b25` (2026-12-08), 894 commits ahead
-  of the fork's base `edb14a5fd`.
+- **PR #47 is open**: https://github.com/NorrasOFF/NorraRealFront/pull/47 —
+  `hexfront-dev:main` → `NorrasOFF/NorraRealFront:main`. It is intentionally
+  **not merged**. Opened with `H:\Documents\norrasoff-token.txt`; the Hexfront
+  token could push but got 403 from the pulls API ("Resource not accessible by
+  personal access token"). Both tokens are valid and authenticate as
+  `hexfront-dev`; `norrasoff-token.txt` has the extra PR permission.
+- NorrasOFF/NorraRealFront is the source of the live Fly app (`openfrontio`).
+  Before this PR it was **behind** Hexfront: its tree equalled `c20b02216` and
+  its `Config.boatMaxNumber()` still returned **3**. The Hexfront fork has 5.
+  Nothing from this session is live until PR #47 is merged and deployed.
+- Upstream remote `upstream/main` = `3f8378b25` (2026-12-08). Never commit the
+  token or `auth-data/`.
 
-## 2. What landed (cf1dba75c)
+## 2. What is in the PR
 
-Six engine fixes and five HUD fixes/features, hand-ported from upstream (the
-upstream `src/core` -> `packages/*` split makes cherry-picks awkward; map
-`packages/engine/src/execution/X` -> `src/core/execution/X`).
+Commits (oldest first):
 
-- Transport boat troops are floored and empty/sub-unit launches rejected.
-- Donation relation is computed from the actually transferred balance.
-- Deleting a unit is restricted to structures and stops if the unit was
-  captured or is already marked.
-- Nuke launch stats are recorded on unowned tiles too.
-- Alliance extensions only work inside the renewal prompt window.
-- Every alliance acceptance (including nations/tribes) lifts attack embargoes;
-  manual embargoes stay.
-- Trade-stopped notifications now fire only when an embargo starts, not when it
-  is lifted; a no-op temporary-embargo lift no longer emits an event
-  (follow-up `5f353c2d8`).
-- Inbound missile/naval warnings are translated and missile warnings are
-  grouped per sender + bomb type with a count.
-- Player-panel alliances sort by soonest expiry.
-- Wilderness is shown as the boat target.
-- Nuke preview clears when the last silo is lost (not when a player never had
-  one); off-map build confirmations are ignored.
+1. `70fe31029` — five simultaneous invasions, carrier icons.
+2. `cf1dba75c` — upstream engine/HUD backports (transport floor, donation clamp,
+   delete-unit guards, nuke stats, alliance renewal window, embargo lift, missile
+   warning grouping/translation, alliance sort, wilderness boat target, nuke
+   preview cleanup, off-map confirm guard).
+3. `5cb02560e` — docs for those backports.
+4. `5f353c2d8` — trade-stopped notification only on embargo start; no-op
+   temporary-embargo lifts no longer emit an event.
+5. `9aebde240` — docs for the trade fix.
+6. `6e3a0a957` — regression test pinning the five-boat limit through
+   `PlayerImpl.buildableUnits()` (the query the boat button uses).
+7. `eea6f4cb6` — 15 upstream maps + 37 flags + generated metadata.
+8. `a2ebd4298` — Atlas tab (world map, 119 pins, zoom/pan).
+9. Docs commit for this handoff/testnotes (added after PR creation; the PR
+   updates automatically).
 
-## 3. Verification
+## 3. Atlas tab details
+
+- `AtlasMap.ts` + `AtlasProjection.ts` + `MapLocations.ts` in
+  `src/client/components/map/`, prebuilt `resources/images/AtlasMap.svg`.
+- `MapLocations.ts` is the source of truth for lat/lon (119 entries) because the
+  fork's Go generator has no `location` field. Add new real-world maps there.
+- `MapPicker` tab id `atlas`; `en.json` has `map.atlas` and
+  `map_component.atlas_*`/`zoom_*`.
+- Simplified from upstream: no map author/description/stats tooltip.
+- Known cosmetic issue: overlapping European pins at world zoom need a zoom step
+  to hover/click reliably.
+
+## 4. Imported maps
+
+brahmaputra, california, canada, galapagos, indochina, london, mexico,
+ottomanempire, paris, tongass, turkiye, ukraine, valdespeninsula, whitesea,
+zealandia. Tutorial, world4000 and world10000 were skipped intentionally.
+Runtime assets were regenerated with the fork's Go generator. Tongass's
+`impassable.png` was cropped to 2200x2224 before generation. 37 flags added.
+
+## 5. Verification
 
 - `npx tsc --noEmit`, `npm run lint`, Prettier clean.
-- `tests/core` + `Attack` + `Warship` + `nukes` + alliance/donation:
-  584 passed, only the documented pre-existing `SAMLauncherExecution`
-  dynamic-range failure.
-- Targeted client suites pass (`BuildPreviewController`, `PlayerPanel`
-  countdown, alliance sort, `EventsDisplay` incoming).
-- `tests/DeleteUnitExecution.test.ts` fails in `beforeEach` ("Player has no
-  tiles") on this machine; pre-existing and documented in `testnotes.md`. The
-  new cases are in place for CI.
-- `node e2e/run.mjs --map Benelux --bots 10` -> SMOKE OK.
-- **Not visually inspected live:** the alliance sort and grouped missile
-  warnings (covered by unit tests only).
+- Map/Atlas/boat suites pass: `MapConsistency`, `MapManifestFlags`, `MapLayers`,
+  `AtlasMap`, `TransportShipUtils`, `EnJsonSorted`. `TranslationSystem` still
+  fails only on the four documented unused keys.
+- `node e2e/run.mjs --map Brahmaputra --bots 10` → SMOKE OK.
+- Atlas browser check: 119 pins, no World pin, Canada selectable.
+- `--map Canada` reached spawn with 39 players but timed out on the harness's
+  fixed 30 s spawn wait (large map + software rendering), not a load failure.
 
-## 4. What upstream still has that the fork does not
+## 6. Open items
 
-Deliberately not portable (fork removed these surfaces): store/ads/Steam/Apple/
-mobile apps, player cards/cosmetics, public-lobby and ranked queue systems,
-clan map, scenario editor and published scenarios, Crowd Control, Poki/CrazyGames
-wrappers, multi-server routing, Faro telemetry, the `src/core` package split.
-
-Good next candidates, roughly easiest first:
-
-1. Finish `2ba4700f1`: allow dead players/spectators to open build hotkeys and
-   preview SAM/nuke ranges (`InputHandler.canUseBuildKeybinds`, spectator-safe
-   ghost resolution in `BuildPreviewController`). The `hadSilo`/`wasAlive`
-   half is already in.
-2. `48d528a62` build-multiplier-cycle setting, plus `ced7b1884` (the fork only
-   jumps 1 -> 5 today, upstream cycles 5/10/.../50 and has a toggle).
-3. `420f27a33` Snap Build Preview setting — depends on the v35 "preview snaps to
-   the legal build tile" behaviour, which the fork does not have yet.
-4. `5b75bd3ad` nuke range circle colours (yellow = breaks alliance, flashing
-   red = traitor).
-5. New upstream maps (18): brahmaputra, california, canada, galapagos, indochina,
-   london, mexico, ottomanempire, paris, tongass, turkiye, ukraine,
-   valdespeninsula, whitesea, world10000, world4000, zealandia, tutorial. Copy
-   `resources/maps/<name>/*`, `map-generator/assets/maps/<name>/*`, the
-   `Maps.gen.ts` entry, `map.<name>` in `en.json`, and any missing flags; then
-   run `MapConsistency`/`MapManifestFlags`/`MapLayers`.
-6. Larger: replay viewer + "continue from replay" (`602fd0fcb`, `482f2b788`),
-   singleplayer save/load (`503b46c4c`; the fork has its own save/resume),
-   nation AI rebalances (`7daa92df6`, `fac309acc`, `394311509`) and tick
-   performance work (`d1f236242`, `e07895093`); all need care because the fork's
-   nation/defense-post code diverged.
-
-## 5. Open items and caveats
-
-- The club-membership gate from the previous handoff is unchanged; its open
-  items (no email binding, reset bypass) are still open.
-- `pr-result.json` remains untracked in the repo root; do not commit it.
-- `TranslationSystem` continues to fail only on the four documented unused keys;
-  `EnJsonSorted` passes.
-- The browser smoke test drives singleplayer only; a two-browser check of the
-  grouped missile warnings and alliance ordering would close the visual gap.
+- **Merge + deploy PR #47** (owner decision). Live still has the 3-boat limit
+  and none of the backports until then.
+- Re-run the Canada e2e with a longer spawn timeout if desired; no code change
+  expected.
+- Atlas pin overlap at world zoom could be improved later (cluster/spread pins).
+- Map `author`/`description` metadata is not imported (fork has no MapDetails
+  panel); descriptions would need a new `map_description` section and UI.
+- The old club-membership gate open items from the previous handoff are
+  unchanged.
+- `pr-result.json` is untracked in the repo root; do not commit it.

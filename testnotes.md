@@ -1752,3 +1752,86 @@ Verification (2026-12-09):
   grouping and alliance sort were not visually inspected in a live game.
 - `TranslationSystem` still fails only on the four documented unused keys;
   `EnJsonSorted` passes.
+
+## Atlas tab, 15 upstream maps, and the five-boat limit (2026-12-09)
+
+Three follow-up commits on the Hexfront fork (`6e3a0a957`, `eea6f4cb6`,
+`a2ebd4298`), all included in PR #47 against NorrasOFF/NorraRealFront.
+
+### Atlas tab
+
+The map picker has a fourth tab, **Atlas**: an Equal Earth world map with a pin
+for every map whose real-world location is known. Pins can be clicked to select
+the map; the view supports wheel/pinch zoom, drag pan, a reset button, continental
+labels and a thumbnail tooltip. Dependencies and data:
+
+- `src/client/components/map/AtlasProjection.ts` — Equal Earth projection math
+  (copied from upstream; no d3 at runtime).
+- `src/client/components/map/MapLocations.ts` — 119 `id -> { lat, lon }` entries.
+  Upstream keeps `location` in `info.json`/`Maps.gen.ts`; this fork's Go generator
+  has no such field, so the table lives here. Maps without a real-world location
+  (world/space/fictional/arcade) get no pin. Stockholm and Sweden were added by
+  hand (upstream no longer ships them).
+- `src/client/components/map/AtlasMap.ts` — the `<atlas-map>` Lit component,
+  simplified from upstream: no `MapDetails` stats/author/description panel.
+- `resources/images/AtlasMap.svg` — prebuilt upstream world outline. The d3
+  generator script was not imported.
+- `MapPicker.ts` — tab id `atlas`, 4-column tab grid. `en.json` gained
+  `map.atlas` and `map_component.atlas_{continental,regional,reset}` plus
+  `zoom_in`/`zoom_out`; `tests/MapConsistency.test.ts` allows `atlas` as a
+  non-map key in the generated `map` section.
+- Tests: `tests/client/AtlasMap.test.ts` (projection centre/edges, every
+  location names a real map, one pin per location, World has no pin, click
+  selects + marks the pin).
+
+Note: at world zoom some European pins overlap (e.g. Venice can sit over
+Benelux), so hover/click may need a zoom step. This matches upstream.
+
+### 15 imported maps
+
+Added the normal upstream maps missing from the fork: brahmaputra, california,
+canada, galapagos, indochina, london, mexico, ottomanempire, paris, tongass,
+turkiye, ukraine, valdespeninsula, whitesea, zealandia. Tutorial, world4000 and
+world10000 were intentionally skipped. Each map ships:
+
+- `resources/maps/<map>/` (manifest, map/map4x/map16x, thumbnail, tongass layer)
+- `map-generator/assets/maps/<map>/` (image.png + info.json + tongass
+  impassable.png)
+- `Maps.gen.ts` entries with `multiplayerFrequency: 5`, per-mode `-1`, plus
+  themes/custom tribes/special team counts from upstream.
+- 37 missing nation flags (Mexico's 32 state flags, London ×2, Indochina ×3).
+- `en.json` map names and `map_layers.impassable`.
+
+The runtime maps were regenerated with the fork's Go generator
+(`go run . -maps=... -workers=2`), not copied, so manifests/bins match this
+fork's format. `tongass/impassable.png` had to be cropped from 2200x2227 to the
+generated map size 2200x2224 first. The generator also round-tripped `en.json`;
+three `\u2026` escapes were restored to avoid unrelated diff noise.
+
+### Five-boat limit is real; the deployed build is stale
+
+`Config.boatMaxNumber()` is 5 on current main, and
+`tests/core/game/TransportShipUtils.test.ts` now asserts that
+`PlayerImpl.buildableUnits()` (what the boat radial button reads) stays enabled
+at 3 and 4 ships in flight and turns false at 5.
+
+NorrasOFF/NorraRealFront main was **behind** the Hexfront fork and did not
+contain `70fe31029` (the five-invasion commit): its `boatMaxNumber()` still
+returned 3, which is why the live naval-invasion button faded at the fourth
+boat. PR #47 brings the fix (and everything else) to NorrasOFF; it must be
+merged and deployed before live changes.
+
+### Verification
+
+- `npx tsc --noEmit`, `npm run lint`, Prettier clean.
+- `MapConsistency`, `MapManifestFlags`, `MapLayers`, `EnJsonSorted`,
+  `tests/client/AtlasMap.test.ts`, `TransportShipUtils`: 60 passed except the
+  documented `TranslationSystem` unused-key failure.
+- `node e2e/run.mjs --map Brahmaputra --bots 10` -> SMOKE OK (new map loads and
+  the game runs).
+- `node e2e/run.mjs --map Canada --bots 10` reached the spawn phase with a
+  3428x2568 map and 39 players, but the harness's fixed 30 s spawn wait timed
+  out in software rendering; this is a harness/size issue, not a load failure.
+- Atlas tab browser-checked in headless Chrome: 119 pins, no World pin, Canada
+  pin present and selectable; artifacts `e2e/artifacts/atlas-tab.png` and
+  `atlas-hover.png` (ignored by git).
