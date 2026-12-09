@@ -555,7 +555,10 @@ export class EventsDisplay extends LitElement implements Controller {
     const myPlayer = this.game.myPlayer();
     if (!myPlayer) return;
 
-    if (update.event !== "stop") return;
+    // "start" is the player stopping trade with us. "stop" means an embargo
+    // was lifted (alliance, manual stop, or the 5-minute attack-embargo
+    // timeout), i.e. trade may resume; it must not say trade was stopped.
+    if (update.event !== "start") return;
 
     const embargoed = this.game.playerBySmallID(
       update.embargoedID,

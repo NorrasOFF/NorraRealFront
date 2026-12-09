@@ -64,6 +64,11 @@ describe("EventsDisplay incoming warnings", () => {
     displayName: () => "Friend",
     isAlive: () => true,
   };
+  const bySmallID: Record<number, unknown> = {
+    1: myPlayer,
+    2: friend,
+    3: stranger,
+  };
 
   let now: number;
   let units: Record<number, { active: boolean; owner: unknown }>;
@@ -100,6 +105,7 @@ describe("EventsDisplay incoming warnings", () => {
     units = {};
     const game = {
       myPlayer: () => myPlayer,
+      playerBySmallID: (id: number) => bySmallID[id],
       unit: (id: number) => (units[id] ? unitView(id) : undefined),
       ticks: () => now,
       inSpawnPhase: () => false,
@@ -202,6 +208,28 @@ describe("EventsDisplay incoming warnings", () => {
     expect(descriptions()).toEqual([
       'events_display.atom_bomb_inbound {"name":"Stranger"}',
     ]);
+  });
+
+  it("notifies on trade being stopped, not on an embargo being lifted", () => {
+    ed.onEmbargoEvent({
+      type: GameUpdateType.EmbargoEvent,
+      event: "start",
+      playerID: 3,
+      embargoedID: 1,
+    } as never);
+    expect(descriptions()).toEqual([
+      'events_display.trade_broken {"name":"Stranger"}',
+    ]);
+
+    // Lifting an embargo (alliance, timeout, manual stop) must not show the
+    // "stopped trading" message.
+    ed.onEmbargoEvent({
+      type: GameUpdateType.EmbargoEvent,
+      event: "stop",
+      playerID: 2,
+      embargoedID: 1,
+    } as never);
+    expect(events()).toHaveLength(1);
   });
 
   it("still shows one line per naval invasion", () => {
