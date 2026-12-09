@@ -36,6 +36,16 @@ export class AllianceExtensionExecution implements Execution {
       return;
     }
 
+    // Only an alliance inside its renewal prompt window may be extended, so a
+    // queued/spammed request cannot prime the next cycle without the player's
+    // active consent.
+    if (
+      alliance.expiresAt() >
+      mg.ticks() + mg.config().allianceExtensionPromptOffset()
+    ) {
+      return;
+    }
+
     // Check if this is a new request (before adding it)
     const wasOnlyOneAgreed = alliance.onlyOneAgreedToExtend();
 

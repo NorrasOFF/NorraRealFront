@@ -1,4 +1,3 @@
-import { renderTroops } from "../../client/Utils";
 import { ExecutionCheckpoint } from "../Checkpoint";
 import {
   Execution,
@@ -157,7 +156,13 @@ export class TransportShipExecution implements Execution {
     this.troops ??= this.mg
       .config()
       .boatAttackAmount(this.attacker, this.target);
-    this.troops = Math.min(this.troops, this.attacker.troops());
+    this.troops = Math.floor(Math.min(this.troops, this.attacker.troops()));
+    if (this.troops <= 0) {
+      // A fractional or empty launch would deduct no troops yet still take a
+      // boat slot, send an invasion warning and conquer on arrival.
+      this.active = false;
+      return;
+    }
 
     this.dst = targetTransportTile(this.mg, this.attacker, this.ref);
 
@@ -231,8 +236,7 @@ export class TransportShipExecution implements Execution {
     if (this.target.id() !== mg.terraNullius().id()) {
       mg.displayIncomingUnit(
         this.boat.id(),
-        // TODO TranslateText
-        `Naval invasion incoming from ${this.attacker.displayName()} (${renderTroops(this.boat.troops())})`,
+        "events_display.naval_invasion_inbound",
         MessageType.NAVAL_INVASION_INBOUND,
         this.target.id(),
       );

@@ -51,6 +51,10 @@ export class DonateGoldExecution implements Execution {
 
   tick(ticks: number): void {
     if (this.gold === null) throw new Error("not initialized");
+    // Relation is computed from what is actually sent: donateGold() caps at
+    // the sender's balance internally, so clamp first to avoid buying
+    // relation with a request the sender cannot afford.
+    if (this.gold > this.sender.gold()) this.gold = this.sender.gold();
     if (
       this.sender.canDonateGold(this.recipient) &&
       this.sender.donateGold(this.recipient, this.gold)

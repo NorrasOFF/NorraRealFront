@@ -46,6 +46,16 @@ export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
   return unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb;
 }
 
+export function requiresMissileSilo(
+  unitType: UnitType | null | undefined,
+): boolean {
+  return (
+    unitType === UnitType.AtomBomb ||
+    unitType === UnitType.HydrogenBomb ||
+    unitType === UnitType.MIRV
+  );
+}
+
 /**
  * Buildables that honour `uiState.upgradeMultiplier` as a bulk amount: units
  * that can be upgraded in place, stackable AtomBombs, and ships. A warship x5
@@ -180,6 +190,10 @@ export class BuildPreviewController implements Controller {
   private readonly mousePos = { x: 0, y: 0 };
   private lastGhostQueryAt: number = 0;
   private pendingConfirm: MouseUpEvent | null = null;
+  // At the last sync: whether the player was alive, and whether it held a
+  // nuke ghost with a silo to fire it. Losing either drops the ghost.
+  private wasAlive = false;
+  private hadSilo = false;
 
   // Buildable validation runs on the snapped tile under the cursor, but the
   // rendered icon follows the cursor at sub-tile precision so motion is
@@ -300,7 +314,26 @@ export class BuildPreviewController implements Controller {
    * UI bits (build menu, key bindings) toggle uiState; we mirror it here.
    */
   private syncGhostState(): void {
+    // Dying, or losing the last silo while aiming a nuke, drops the ghost
+    // held at that moment. It would stay forever otherwise: on touch every map
+    // tap is routed to it and a nuke never cancels on an invalid tap, so the
+    // radial menu is unreachable. A ghost picked afterwards by hotkey (a dead
+    // player, a spectator, or a player planning before building a silo) stays:
+    // it can't build, it just shows SAM ranges and the nuke radius.
+    const myPlayer = this.game.myPlayer();
+    const alive = myPlayer?.isAlive() === true;
+    const died = this.wasAlive && !alive;
+    this.wasAlive = alive;
     const target = this.uiState.ghostStructure;
+    const ghostType = target ?? this.ghostUnit?.buildableUnit.type;
+    const needsSilo = requiresMissileSilo(ghostType);
+    const hasSilo = (myPlayer?.units(UnitType.MissileSilo).length ?? 0) > 0;
+    const lostSilo = needsSilo && this.hadSilo && !hasSilo;
+    this.hadSilo = hasSilo;
+    if (died || lostSilo) {
+      this.removeGhostStructure();
+      return;
+    }
     if (this.ghostUnit) {
       if (target === null) {
         this.removeGhostStructure();
@@ -664,6 +697,10 @@ export class BuildPreviewController implements Controller {
       }
       this.removeGhostStructure();
     } else if (this.ghostUnit.buildableUnit.canBuild) {
+      // The pointer can be released just off the map edge before the throttled
+      // hover refresh marks the ghost unbuildable; there is no tile to build
+      // on, so keep the ghost and wait for a click on the map.
+      if (!this.game.isValidCoord(tile.x, tile.y)) return;
       const unitType = this.ghostUnit.buildableUnit.type;
       const targetTile = this.game.ref(tile.x, tile.y);
 

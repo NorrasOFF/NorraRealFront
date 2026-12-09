@@ -149,6 +149,29 @@ describe("DeleteUnitExecution Security Tests", () => {
       unit.setOwner(enemyPlayer);
       expect(unit.isMarkedForDeletion()).toBe(false);
       expect(unit.isActive()).toBe(true);
+      // The pending deletion must not fire on the captor's unit.
+      game.executeNextTick();
+      expect(execution.isActive()).toBe(false);
+    });
+
+    it("should reject non-structures and already-marked units", () => {
+      vi.spyOn(game, "inSpawnPhase").mockReturnValue(false);
+
+      const bomb = player.buildUnit(UnitType.AtomBomb, unit.tile(), {
+        trajectory: [{ tile: unit.tile(), targetable: true }],
+      });
+      const nonStruct = new DeleteUnitExecution(player, bomb.id());
+      nonStruct.init(game, 0);
+      expect(nonStruct.isActive()).toBe(false);
+      expect(bomb.isMarkedForDeletion()).toBe(false);
+
+      game.addExecution(new DeleteUnitExecution(player, unit.id()));
+      game.executeNextTick();
+      expect(unit.isMarkedForDeletion()).toBe(true);
+
+      const duplicate = new DeleteUnitExecution(player, unit.id());
+      duplicate.init(game, game.ticks());
+      expect(duplicate.isActive()).toBe(false);
     });
   });
 });

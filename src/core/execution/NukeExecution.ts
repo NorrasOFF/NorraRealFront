@@ -295,24 +295,23 @@ export class NukeExecution implements Execution {
         } else if (this.nukeType === UnitType.AtomBomb) {
           this.mg.displayIncomingUnit(
             this.nuke.id(),
-            // TODO TranslateText
-            `${this.player.displayName()} - atom bomb inbound`,
+            "events_display.atom_bomb_inbound",
             MessageType.NUKE_INBOUND,
             target.id(),
           );
         } else if (this.nukeType === UnitType.HydrogenBomb) {
           this.mg.displayIncomingUnit(
             this.nuke.id(),
-            // TODO TranslateText
-            `${this.player.displayName()} - hydrogen bomb inbound`,
+            "events_display.hydrogen_bomb_inbound",
             MessageType.HYDROGEN_BOMB_INBOUND,
             target.id(),
           );
         }
-
-        // Record stats
-        this.mg.stats().bombLaunch(this.player, target, this.nukeType);
       }
+
+      // Record stats even when the target tile is unowned (water or fallout),
+      // matching how bombLand is recorded unconditionally in detonate().
+      this.mg.stats().bombLaunch(this.player, this.target(), this.nukeType);
 
       // after sending a nuke set the launcher (missile silo or missile ship) on cooldown
       const launcher = [
