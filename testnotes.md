@@ -1662,3 +1662,79 @@ Verification:
 - Headless Chrome opened the build menu (Ctrl+click): both new SVGs load
   (`naturalWidth` 150) and the cards render the badge / background SAM ship.
   Screenshot `e2e/artifacts/build-menu-icons.png`.
+
+## Upstream backports (engine fixes + HUD improvements, cf1dba75c)
+
+Upstream was 894 commits ahead (base `edb14a5fd`, 2026-09-01). The full merge is
+still not viable (scenario editor, Steam/store/ads, mobile apps, player cards,
+public-lobby and the `src/core` -> `packages/*` split). A self-contained subset
+was hand-ported instead. Upstream paths map as
+`packages/engine/src/execution/X` -> `src/core/execution/X`, and tests keep
+their `tests/...` paths.
+
+Engine / correctness:
+
+- `TransportShipExecution`: floor `troops` and abort when `<= 0`. A 0.9-troop
+  launch used to take a boat slot, warn the defender and conquer with no troops
+  deducted (#6524).
+- `DonateGoldExecution` / `DonateTroopExecution`: clamp the requested amount to
+  the sender's real balance before `tick()` computes relation, so an
+  unaffordable request cannot buy relation (#6523).
+- `DeleteUnitExecution`: only `Structures` may be targeted, and an
+  already-marked unit is rejected. `tick()` stops once the unit is no longer
+  marked, so capturing a marked structure no longer deletes the captor's unit
+  (#6525).
+- `NukeExecution`: `stats().bombLaunch()` now runs outside the `hasOwner`
+  branch, so launches at water/fallout are counted (#6286).
+- `AllianceExtensionExecution`: extension requests outside the renewal prompt
+  window (`expiresAt <= ticks + allianceExtensionPromptOffset`) are ignored
+  (#6272).
+- `GameImpl.acceptAllianceRequest`: lifts temporary attack embargoes on every
+  acceptance, including nations/tribes that accept via `req.accept()`. The old
+  block in `AllianceRequestExecution` is removed; manual embargoes still stay
+  (#6713).
+
+Client / HUD:
+
+- Incoming atom/hydrogen/MIRV/naval warnings are translation keys again
+  (`events_display.*_inbound`), translated in `EventsDisplay` with the owner's
+  name (and troops for boats) (#5942).
+- Inbound missile warnings are grouped per sender + bomb type with a plural
+  count; the line drops bombs that land/die and restarts its timer per new bomb
+  (#6373). Naval invasions still get one line each.
+- Player-panel alliances are sorted by soonest expiry (ties by name) and the
+  list max height is `max-h-48`; the sort lives in `PlayerAllianceSort.ts`
+  (#5337).
+- Naval attack rows show `help_modal.ui_wilderness` instead of an empty target
+  for unowned land (#5325).
+- A nuke ghost is dropped only when the player dies or loses the last missile
+  silo while holding it; a ghost picked with no silo already available stays
+  (it still previews ranges) (#6307, partial #6668).
+- A build confirmation released off the map edge is ignored instead of
+  throwing `Invalid coordinates` (#5709).
+
+Tests added/updated: `tests/core/TransportShipEscort.test.ts`,
+`tests/Donate.test.ts`, `tests/DeleteUnitExecution.test.ts`,
+`tests/core/executions/NukeExecution.test.ts`,
+`tests/core/executions/MIRVExecution.test.ts`,
+`tests/AllianceExtensionExecution.test.ts`,
+`tests/AllianceLiftsEmbargo.test.ts`,
+`tests/client/PlayerAllianceSort.test.ts`,
+`tests/client/EventsDisplayIncoming.test.ts`,
+`tests/client/controllers/BuildPreviewController.test.ts`.
+
+Verification (2026-12-09):
+
+- `npx tsc --noEmit`, `npm run lint` and Prettier clean.
+- `tests/core` + `Attack` + `Warship` + `nukes` + alliance/donation suites:
+  584 passed, only the documented pre-existing
+  `SAMLauncherExecution` dynamic-range failure.
+- Targeted client suites (BuildPreview, PlayerPanel countdown, alliance sort,
+  EventsDisplay incoming): pass.
+- `tests/DeleteUnitExecution.test.ts` still fails in this environment in
+  `beforeEach` ("Player has no tiles"), pre-existing and documented above; the
+  new cases are written against a working setup.
+- `node e2e/run.mjs --map Benelux --bots 10` -> SMOKE OK. The new warning
+  grouping and alliance sort were not visually inspected in a live game.
+- `TranslationSystem` still fails only on the four documented unused keys;
+  `EnJsonSorted` passes.
