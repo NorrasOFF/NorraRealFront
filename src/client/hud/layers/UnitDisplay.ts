@@ -15,6 +15,7 @@ import { UIState } from "../../UIState";
 import { renderNumber, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import {
+  aacCarrierIcon,
   atomBombIcon,
   cityIcon,
   defensePostIcon,
@@ -22,6 +23,7 @@ import {
   goldCoinIcon,
   hydrogenBombIcon,
   mirvIcon,
+  missileCarrierIcon,
   missileSiloIcon,
   portIcon,
   railroadCenterIcon,
@@ -294,14 +296,14 @@ export class UnitDisplay extends LitElement implements Controller {
                 this.keybinds["buildWarship"]?.key ?? "CapsLock+1",
               )}
               ${this.renderUnitItem(
-                missileSiloIcon,
+                missileCarrierIcon,
                 this._missileShips,
                 UnitType.MissileShip,
                 "missile_ship",
                 this.keybinds["BuildMissileCarrier"]?.key ?? "CapsLock+2",
               )}
               ${this.renderUnitItem(
-                samLauncherIcon,
+                aacCarrierIcon,
                 this._missileDefenseShips,
                 UnitType.MissileDefenseShip,
                 "missile_defense_ship",

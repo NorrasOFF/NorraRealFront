@@ -1,9 +1,65 @@
 import { DonateGoldExecution } from "../src/core/execution/DonateGoldExecution";
 import { DonateTroopsExecution } from "../src/core/execution/DonateTroopExecution";
 import { SpawnExecution } from "../src/core/execution/SpawnExecution";
-import { PlayerInfo, PlayerType } from "../src/core/game/Game";
+import { PlayerInfo, PlayerType, Relation } from "../src/core/game/Game";
 import { GameID } from "../src/core/Schemas";
 import { setup } from "./util/Setup";
+
+describe("Donation relation uses the transferred balance", () => {
+  it("does not buy relation with an unaffordable request", async () => {
+    const game = await setup("ocean_and_land", {
+      infiniteGold: false,
+      infiniteTroops: false,
+      donateGold: true,
+      donateTroops: true,
+    });
+    const senderInfo = new PlayerInfo(
+      "sender",
+      PlayerType.Human,
+      null,
+      "sender_id",
+    );
+    const goldInfo = new PlayerInfo(
+      "gold_recipient",
+      PlayerType.Human,
+      null,
+      "gold_id",
+    );
+    const troopInfo = new PlayerInfo(
+      "troop_recipient",
+      PlayerType.Human,
+      null,
+      "troop_id",
+    );
+    game.addPlayer(senderInfo);
+    game.addPlayer(goldInfo);
+    game.addPlayer(troopInfo);
+    const sender = game.player(senderInfo.id);
+    const goldRecipient = game.player(goldInfo.id);
+    const troopRecipient = game.player(troopInfo.id);
+
+    sender.conquer(game.ref(0, 10));
+    goldRecipient.conquer(game.ref(0, 12));
+    troopRecipient.conquer(game.ref(0, 15));
+    sender.createAllianceRequest(goldRecipient)?.accept();
+    sender.createAllianceRequest(troopRecipient)?.accept();
+
+    sender.addGold(1n);
+    sender.setTroops(10_000);
+    game.addExecution(
+      new DonateGoldExecution(sender, goldRecipient.id(), 1_000_000),
+      new DonateTroopsExecution(sender, troopRecipient.id(), 10_000),
+    );
+    game.executeNextTick(); // init
+    sender.setTroops(1); // drain before tick() runs
+    game.executeNextTick();
+
+    expect(goldRecipient.gold()).toBe(1n);
+    expect(troopRecipient.troops()).toBeGreaterThan(0);
+    expect(goldRecipient.relation(sender)).toBe(Relation.Neutral);
+    expect(troopRecipient.relation(sender)).toBe(Relation.Neutral);
+  });
+});
 
 describe("Donate troops to an ally", () => {
   it("Troops should be successfully donated", async () => {

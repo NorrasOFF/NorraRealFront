@@ -5,6 +5,7 @@ import {
   Player,
   PlayerInfo,
   PlayerType,
+  UnitType,
 } from "../../../src/core/game/Game";
 import { TileRef } from "../../../src/core/game/GameMap";
 import { canBuildTransportShip } from "../../../src/core/game/TransportShipUtils";
@@ -59,5 +60,28 @@ describe("canBuildTransportShip", () => {
     expect(src).not.toBe(false);
     expect(game.isShore(src as TileRef)).toBe(true);
     expect((attacker as Player).smallID()).toBe(game.ownerID(src as TileRef));
+  });
+
+  it("allows five transport ships and refuses a sixth", () => {
+    const game = buildLakeMap();
+    const attacker = addPlayer(game, game.ref(3, 8), "attacker");
+    const clickNearLake = game.ref(14, 8);
+
+    const src = canBuildTransportShip(game, attacker, clickNearLake);
+    expect(src).not.toBe(false);
+    expect(game.config().boatMaxNumber()).toBe(5);
+
+    const boatBuildable = () =>
+      attacker.buildableUnits(clickNearLake, [UnitType.TransportShip])[0];
+
+    for (let i = 0; i < 5; i++) {
+      // The client's boat button reads exactly this query: it must stay
+      // buildable at 3 and 4 in flight, and only turn off for the sixth.
+      expect(boatBuildable().canBuild).not.toBe(false);
+      attacker.buildUnit(UnitType.TransportShip, src as TileRef, {});
+    }
+    expect(attacker.unitCount(UnitType.TransportShip)).toBe(5);
+    expect(canBuildTransportShip(game, attacker, clickNearLake)).toBe(false);
+    expect(boatBuildable().canBuild).toBe(false);
   });
 });

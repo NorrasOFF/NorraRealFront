@@ -1629,3 +1629,209 @@ Verification:
   Missile Ship, Missile Defense Ship); the circle / triangle / square read
   distinctly at game scale. Screenshot `e2e/artifacts/sprites-ships.png`; the
   throwaway driver was deleted.
+
+## Battleship-based build/HUD icons for the missile carriers; five invasions
+
+The build menu and the hotbar reused the missile-silo icon for the Missile
+Carrier and the SAM-launcher icon for the Anti Air Missile Carrier. Both now
+use the warship battleship so the three ship cards read as the same family:
+
+- `MissileCarrierIconWhite.svg`: the battleship plus a white badge in the top
+  right (circle r=20 in the 100x100 viewBox, so it is large at the 40px build
+  card and still legible at the 20px hotbar icon) with the missile knocked out
+  of the badge via a mask.
+- `AACCarrierIconWhite.svg`: the battleship over a 0.55-opacity SAM launcher
+  glyph in the background (scaled 3.2x, base hidden behind the hull), so the
+  SAM symbol sits behind the ship instead of in a corner.
+- `HotbarIcons.ts` exposes both; `BuildMenu.ts` and `UnitDisplay.ts` use them
+  for `MissileShip`/`MissileDefenseShip` (`UnitDisplay` was already labelling
+  the two hotkeys "Missile Carrier"/"AAC Carrier").
+- No translation keys or wire/schema changes.
+
+`Config.boatMaxNumber()` is now **5** (was 3), so a player may have five naval
+invasions in flight at once; the 6th transport is refused by
+`TransportShipExecution` and `canBuildTransportShip`, and the
+`events_display.no_boats_available` message already uses the `{max}`
+placeholder. The bot AI reads the same getter, so it is raised too.
+
+Verification:
+
+- `tests/core/game/TransportShipUtils.test.ts` gained "allows five transport
+  ships and refuses a sixth"; 2 passed.
+- `npx tsc --noEmit`, `npm run lint` and Prettier clean.
+- Headless Chrome opened the build menu (Ctrl+click): both new SVGs load
+  (`naturalWidth` 150) and the cards render the badge / background SAM ship.
+  Screenshot `e2e/artifacts/build-menu-icons.png`.
+
+## Upstream backports (engine fixes + HUD improvements, cf1dba75c)
+
+Upstream was 894 commits ahead (base `edb14a5fd`, 2026-09-01). The full merge is
+still not viable (scenario editor, Steam/store/ads, mobile apps, player cards,
+public-lobby and the `src/core` -> `packages/*` split). A self-contained subset
+was hand-ported instead. Upstream paths map as
+`packages/engine/src/execution/X` -> `src/core/execution/X`, and tests keep
+their `tests/...` paths.
+
+Engine / correctness:
+
+- `TransportShipExecution`: floor `troops` and abort when `<= 0`. A 0.9-troop
+  launch used to take a boat slot, warn the defender and conquer with no troops
+  deducted (#6524).
+- `DonateGoldExecution` / `DonateTroopExecution`: clamp the requested amount to
+  the sender's real balance before `tick()` computes relation, so an
+  unaffordable request cannot buy relation (#6523).
+- `DeleteUnitExecution`: only `Structures` may be targeted, and an
+  already-marked unit is rejected. `tick()` stops once the unit is no longer
+  marked, so capturing a marked structure no longer deletes the captor's unit
+  (#6525).
+- `NukeExecution`: `stats().bombLaunch()` now runs outside the `hasOwner`
+  branch, so launches at water/fallout are counted (#6286).
+- `AllianceExtensionExecution`: extension requests outside the renewal prompt
+  window (`expiresAt <= ticks + allianceExtensionPromptOffset`) are ignored
+  (#6272).
+- `GameImpl.acceptAllianceRequest`: lifts temporary attack embargoes on every
+  acceptance, including nations/tribes that accept via `req.accept()`. The old
+  block in `AllianceRequestExecution` is removed; manual embargoes still stay
+  (#6713).
+
+Client / HUD:
+
+- Incoming atom/hydrogen/MIRV/naval warnings are translation keys again
+  (`events_display.*_inbound`), translated in `EventsDisplay` with the owner's
+  name (and troops for boats) (#5942).
+- Inbound missile warnings are grouped per sender + bomb type with a plural
+  count; the line drops bombs that land/die and restarts its timer per new bomb
+  (#6373). Naval invasions still get one line each.
+- Player-panel alliances are sorted by soonest expiry (ties by name) and the
+  list max height is `max-h-48`; the sort lives in `PlayerAllianceSort.ts`
+  (#5337).
+- Naval attack rows show `help_modal.ui_wilderness` instead of an empty target
+  for unowned land (#5325).
+- A nuke ghost is dropped only when the player dies or loses the last missile
+  silo while holding it; a ghost picked with no silo already available stays
+  (it still previews ranges) (#6307, partial #6668).
+- A build confirmation released off the map edge is ignored instead of
+  throwing `Invalid coordinates` (#5709).
+
+Follow-up `5f353c2d8` (trade notification polarity):
+
+- `EventsDisplay.onEmbargoEvent` used to show `events_display.trade_broken`
+  ("X has stopped trading with you") on the embargo `stop` event, i.e. exactly
+  when an embargo is lifted and trade resumes (alliance, manual stop, or the
+  5-minute attack-embargo timeout). It now shows only on `start`.
+- `PlayerImpl.endTemporaryEmbargo` now returns without emitting when no embargo
+  exists. It previously called `stopEmbargo` unconditionally, so the new
+  lift-on-any-alliance-acceptance path emitted a no-op `stop` event on every
+  alliance — which the client rendered as a false "stopped trading" message.
+- Tests: `tests/EmbargoEvent.test.ts` (no-op, temporary lift, manual embargo
+  kept) and a case in `tests/client/EventsDisplayIncoming.test.ts` asserting
+  `start` notifies and `stop` does not.
+
+Tests added/updated: `tests/core/TransportShipEscort.test.ts`,
+`tests/Donate.test.ts`, `tests/DeleteUnitExecution.test.ts`,
+`tests/core/executions/NukeExecution.test.ts`,
+`tests/core/executions/MIRVExecution.test.ts`,
+`tests/AllianceExtensionExecution.test.ts`,
+`tests/AllianceLiftsEmbargo.test.ts`,
+`tests/client/PlayerAllianceSort.test.ts`,
+`tests/client/EventsDisplayIncoming.test.ts`,
+`tests/client/controllers/BuildPreviewController.test.ts`.
+
+Verification (2026-12-09):
+
+- `npx tsc --noEmit`, `npm run lint` and Prettier clean.
+- `tests/core` + `Attack` + `Warship` + `nukes` + alliance/donation suites:
+  584 passed, only the documented pre-existing
+  `SAMLauncherExecution` dynamic-range failure.
+- Targeted client suites (BuildPreview, PlayerPanel countdown, alliance sort,
+  EventsDisplay incoming): pass.
+- `tests/DeleteUnitExecution.test.ts` still fails in this environment in
+  `beforeEach` ("Player has no tiles"), pre-existing and documented above; the
+  new cases are written against a working setup.
+- `node e2e/run.mjs --map Benelux --bots 10` -> SMOKE OK. The new warning
+  grouping and alliance sort were not visually inspected in a live game.
+- `TranslationSystem` still fails only on the four documented unused keys;
+  `EnJsonSorted` passes.
+
+## Atlas tab, 15 upstream maps, and the five-boat limit (2026-12-09)
+
+Three follow-up commits on the Hexfront fork (`6e3a0a957`, `eea6f4cb6`,
+`a2ebd4298`), all included in PR #47 against NorrasOFF/NorraRealFront.
+
+### Atlas tab
+
+The map picker has a fourth tab, **Atlas**: an Equal Earth world map with a pin
+for every map whose real-world location is known. Pins can be clicked to select
+the map; the view supports wheel/pinch zoom, drag pan, a reset button, continental
+labels and a thumbnail tooltip. Dependencies and data:
+
+- `src/client/components/map/AtlasProjection.ts` — Equal Earth projection math
+  (copied from upstream; no d3 at runtime).
+- `src/client/components/map/MapLocations.ts` — 119 `id -> { lat, lon }` entries.
+  Upstream keeps `location` in `info.json`/`Maps.gen.ts`; this fork's Go generator
+  has no such field, so the table lives here. Maps without a real-world location
+  (world/space/fictional/arcade) get no pin. Stockholm and Sweden were added by
+  hand (upstream no longer ships them).
+- `src/client/components/map/AtlasMap.ts` — the `<atlas-map>` Lit component,
+  simplified from upstream: no `MapDetails` stats/author/description panel.
+- `resources/images/AtlasMap.svg` — prebuilt upstream world outline. The d3
+  generator script was not imported.
+- `MapPicker.ts` — tab id `atlas`, 4-column tab grid. `en.json` gained
+  `map.atlas` and `map_component.atlas_{continental,regional,reset}` plus
+  `zoom_in`/`zoom_out`; `tests/MapConsistency.test.ts` allows `atlas` as a
+  non-map key in the generated `map` section.
+- Tests: `tests/client/AtlasMap.test.ts` (projection centre/edges, every
+  location names a real map, one pin per location, World has no pin, click
+  selects + marks the pin).
+
+Note: at world zoom some European pins overlap (e.g. Venice can sit over
+Benelux), so hover/click may need a zoom step. This matches upstream.
+
+### 15 imported maps
+
+Added the normal upstream maps missing from the fork: brahmaputra, california,
+canada, galapagos, indochina, london, mexico, ottomanempire, paris, tongass,
+turkiye, ukraine, valdespeninsula, whitesea, zealandia. Tutorial, world4000 and
+world10000 were intentionally skipped. Each map ships:
+
+- `resources/maps/<map>/` (manifest, map/map4x/map16x, thumbnail, tongass layer)
+- `map-generator/assets/maps/<map>/` (image.png + info.json + tongass
+  impassable.png)
+- `Maps.gen.ts` entries with `multiplayerFrequency: 5`, per-mode `-1`, plus
+  themes/custom tribes/special team counts from upstream.
+- 37 missing nation flags (Mexico's 32 state flags, London ×2, Indochina ×3).
+- `en.json` map names and `map_layers.impassable`.
+
+The runtime maps were regenerated with the fork's Go generator
+(`go run . -maps=... -workers=2`), not copied, so manifests/bins match this
+fork's format. `tongass/impassable.png` had to be cropped from 2200x2227 to the
+generated map size 2200x2224 first. The generator also round-tripped `en.json`;
+three `\u2026` escapes were restored to avoid unrelated diff noise.
+
+### Five-boat limit is real; the deployed build is stale
+
+`Config.boatMaxNumber()` is 5 on current main, and
+`tests/core/game/TransportShipUtils.test.ts` now asserts that
+`PlayerImpl.buildableUnits()` (what the boat radial button reads) stays enabled
+at 3 and 4 ships in flight and turns false at 5.
+
+NorrasOFF/NorraRealFront main was **behind** the Hexfront fork and did not
+contain `70fe31029` (the five-invasion commit): its `boatMaxNumber()` still
+returned 3, which is why the live naval-invasion button faded at the fourth
+boat. PR #47 brings the fix (and everything else) to NorrasOFF; it must be
+merged and deployed before live changes.
+
+### Verification
+
+- `npx tsc --noEmit`, `npm run lint`, Prettier clean.
+- `MapConsistency`, `MapManifestFlags`, `MapLayers`, `EnJsonSorted`,
+  `tests/client/AtlasMap.test.ts`, `TransportShipUtils`: 60 passed except the
+  documented `TranslationSystem` unused-key failure.
+- `node e2e/run.mjs --map Brahmaputra --bots 10` -> SMOKE OK (new map loads and
+  the game runs).
+- `node e2e/run.mjs --map Canada --bots 10` reached the spawn phase with a
+  3428x2568 map and 39 players, but the harness's fixed 30 s spawn wait timed
+  out in software rendering; this is a harness/size issue, not a load failure.
+- Atlas tab browser-checked in headless Chrome: 119 pins, no World pin, Canada
+  pin present and selectable; artifacts `e2e/artifacts/atlas-tab.png` and
+  `atlas-hover.png` (ignored by git).

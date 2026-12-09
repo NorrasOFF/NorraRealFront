@@ -11,11 +11,12 @@ import {
   maps,
 } from "../../../core/game/Game";
 import { translateText } from "../../Utils";
+import "./AtlasMap";
 import "./MapDisplay";
 import { getFavoriteMaps, starIcon, toggleFavoriteMap } from "./MapFavorites";
 const randomMap = assetUrl("images/RandomMap.webp");
 
-type MapTab = "featured" | "all" | "favorites";
+type MapTab = "featured" | "all" | "atlas" | "favorites";
 
 // Featured grid order: ranked maps first (1 = first), unranked alphabetical.
 const featuredMaps: MapInfo[] = maps
@@ -253,10 +254,21 @@ export class MapPicker extends LitElement {
     </div>`;
   }
 
+  private renderAtlasTab() {
+    return html`<atlas-map
+      class="block"
+      .selectedMap=${this.selectedMap}
+      .useRandomMap=${this.useRandomMap}
+      .onSelectMap=${(map: GameMapType) => this.handleMapSelection(map)}
+    ></atlas-map>`;
+  }
+
   private renderActiveTab() {
     switch (this.activeTab) {
       case "all":
         return this.renderAllTab();
+      case "atlas":
+        return this.renderAtlasTab();
       case "favorites":
         return this.renderFavoritesTab();
       default:
@@ -319,13 +331,14 @@ export class MapPicker extends LitElement {
             : html`<div
                   role="tablist"
                   aria-label="${translateText("map.map")}"
-                  class="flex-1 grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-black/20 p-1"
+                  class="flex-1 grid grid-cols-4 gap-2 rounded-xl border border-white/10 bg-black/20 p-1"
                 >
                   ${this.renderTabButton(
                     "featured",
                     translateText("map.featured"),
                   )}
                   ${this.renderTabButton("all", translateText("map.all"))}
+                  ${this.renderTabButton("atlas", translateText("map.atlas"))}
                   ${this.renderTabButton(
                     "favorites",
                     translateText("map.favorites"),

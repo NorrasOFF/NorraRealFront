@@ -1500,7 +1500,11 @@ export class PlayerImpl implements Player {
 
   endTemporaryEmbargo(other: Player): void {
     const embargo = this.embargoes.get(other.id());
-    if (embargo !== undefined && !embargo.isTemporary) return;
+    // Nothing to lift: do not emit a stop event. The client shows embargo
+    // events as trade notifications, so a no-op stop would be a false
+    // "stopped trading" message (e.g. on every alliance acceptance).
+    if (embargo === undefined) return;
+    if (!embargo.isTemporary) return;
 
     this.stopEmbargo(other);
   }

@@ -55,6 +55,9 @@ export class DonateTroopsExecution implements Execution {
     if (this.troops === null) throw new Error("not initialized");
 
     const minTroops = this.getMinTroopsForRelationUpdate();
+    // removeTroops() truncates, so clamp to the sender's real balance to keep
+    // the relation boost in line with what is actually transferred.
+    this.troops = Math.floor(Math.min(this.troops, this.sender.troops()));
 
     if (
       this.sender.canDonateTroops(this.recipient) &&

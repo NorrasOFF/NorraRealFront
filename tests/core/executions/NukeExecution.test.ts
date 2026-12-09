@@ -9,6 +9,10 @@ import {
   PlayerType,
   UnitType,
 } from "../../../src/core/game/Game";
+import {
+  BOMB_INDEX_LAND,
+  BOMB_INDEX_LAUNCH,
+} from "../../../src/core/StatsSchemas";
 import { setup } from "../../util/Setup";
 import { TestConfig } from "../../util/TestConfig";
 import { executeTicks } from "../../util/utils";
@@ -522,5 +526,20 @@ describe("NukeExecution", () => {
     expect(nukes).toHaveLength(6);
     const tiles = nukes.map((n) => n.tile());
     expect(new Set(tiles).size).toBe(6);
+  });
+
+  test("records launch and land stats for an unowned target", () => {
+    player.buildUnit(UnitType.MissileSilo, game.ref(1, 1), {});
+    const unownedTarget = game.ref(50, 50);
+    expect(game.hasOwner(unownedTarget)).toBe(false);
+
+    game.addExecution(
+      new NukeExecution(UnitType.HydrogenBomb, player, unownedTarget),
+    );
+    executeTicks(game, 200);
+
+    const hbomb = game.stats().getPlayerStats(player)?.bombs?.hbomb;
+    expect(hbomb?.[BOMB_INDEX_LAUNCH]).toBe(1n);
+    expect(hbomb?.[BOMB_INDEX_LAND]).toBe(1n);
   });
 });

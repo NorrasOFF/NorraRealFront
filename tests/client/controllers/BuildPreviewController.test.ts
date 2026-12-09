@@ -3,6 +3,7 @@ import {
   bulkBuildAmount,
   distanceSqToSegment,
   planDefenseLineActions,
+  requiresMissileSilo,
   samThreatensNukePreview,
   shouldPreserveGhostAfterBuild,
   supportsBulkAmount,
@@ -81,6 +82,28 @@ describe("BuildPreviewController ghost preservation (locked nuke / Enter confirm
       expect(shouldPreserveGhostAfterBuild(UnitType.Warship)).toBe(false);
       expect(shouldPreserveGhostAfterBuild(UnitType.MIRV)).toBe(false);
     });
+  });
+});
+
+describe("requiresMissileSilo (clear preview after last silo is lost)", () => {
+  test("nukes need a missile silo", () => {
+    expect(requiresMissileSilo(UnitType.AtomBomb)).toBe(true);
+    expect(requiresMissileSilo(UnitType.HydrogenBomb)).toBe(true);
+    expect(requiresMissileSilo(UnitType.MIRV)).toBe(true);
+  });
+
+  test("structures and MIRV warheads do not", () => {
+    for (const type of [
+      UnitType.City,
+      UnitType.MissileSilo,
+      UnitType.SAMLauncher,
+      UnitType.Warship,
+      UnitType.MIRVWarhead,
+      null,
+      undefined,
+    ]) {
+      expect(requiresMissileSilo(type)).toBe(false);
+    }
   });
 });
 

@@ -133,8 +133,7 @@ describe("escorted naval invasion", () => {
     expect(warning).toBeDefined();
     expect(warning!.unitID).toBe(transport.id());
     expect(warning!.playerID).toBe(alpha.smallID());
-    expect(warning!.message).toContain("Naval invasion incoming");
-    expect(warning!.message).not.toContain("(0)");
+    expect(warning!.message).toBe("events_display.naval_invasion_inbound");
   });
 
   test("survives several shells and is destroyed with its troops", async () => {
@@ -183,6 +182,18 @@ describe("escorted naval invasion", () => {
     expect(paid).toBe(warshipCost);
     expect(beta.units(UnitType.TransportShip)).toHaveLength(1);
     expect(beta.units(UnitType.Warship)).toHaveLength(0);
+  });
+
+  test("floors boat troops and rejects empty or sub-unit launches", async () => {
+    const { game, beta } = await buildGame();
+    sendBoat(game, beta, game.ref(7, 13), false, 0.9);
+    executeTicks(game, 1);
+    expect(beta.units(UnitType.TransportShip)).toHaveLength(0);
+
+    sendBoat(game, beta, game.ref(7, 13), false, 10.9);
+    executeTicks(game, 1);
+    const [boat] = beta.units(UnitType.TransportShip);
+    expect(boat.troops()).toBe(10);
   });
 
   test("the armoured hull survives a checkpoint and replays identically", async () => {

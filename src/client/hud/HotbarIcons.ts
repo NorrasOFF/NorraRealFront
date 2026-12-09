@@ -1,6 +1,10 @@
 import { assetUrl } from "../../core/AssetUrls";
 
 export const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
+export const missileCarrierIcon = assetUrl(
+  "images/MissileCarrierIconWhite.svg",
+);
+export const aacCarrierIcon = assetUrl("images/AACCarrierIconWhite.svg");
 export const cityIcon = assetUrl("images/CityIconWhite.svg");
 export const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
 export const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
