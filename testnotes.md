@@ -1835,3 +1835,135 @@ merged and deployed before live changes.
 - Atlas tab browser-checked in headless Chrome: 119 pins, no World pin, Canada
   pin present and selectable; artifacts `e2e/artifacts/atlas-tab.png` and
   `atlas-hover.png` (ignored by git).
+
+## Train gold lowered by 5k per station (2026-12-09)
+
+Every train stop now pays 5,000 less, for every trade relation. `Config.trainGold`
+bases are now:
+
+| relation | before |  after |
+| -------- | -----: | -----: |
+| self     | 30,000 | 25,000 |
+| team     | 30,000 | 25,000 |
+| other    | 25,000 | 20,000 |
+| ally     | 35,000 | 30,000 |
+
+`goldMultiplierFor()` scaling and the no-per-stop-penalty behavior are unchanged.
+Nation structure weights are derived from these values at runtime (ratios to the
+ally value), so they follow automatically.
+
+Verification: `npx vitest run tests/core/game/TrainStation.test.ts` 12 passed;
+`npx tsc --noEmit` and Prettier clean. No wire, schema or checkpoint changes.
+
+## Missile-defense ships re-plan after moving (2026-12-09)
+
+Reported bug: a nuke could arrive inside a missile-defense ship's range and
+destroy the ship without it firing back, even when the ship had a reloaded
+interceptor. This is a stale-targeting-plan bug, not a range limitation — the
+ship's shooting rules are unchanged (it still only engages the low-altitude
+`targetable` launch/terminal zones, exactly like a land SAM).
+
+Cause: `SAMTargetingSystem` caches a plan per nuke. When nothing is reachable
+from the platform's current position it stores `tick: -1`/`-2` and
+`getValidTargets` skips that nuke for as long as it stays in detection range
+(`updateUnreachableNukes` only drops nukes that disappear). That is correct for
+a static land SAM, but a patrolling missile-defense ship moves: a nuke first
+seen while the ship is out of range stayed cached as unreachable, so the ship
+never re-planned after sailing into range and could be hit without returning
+fire.
+
+Fix: `SAMTargetingSystem` remembers the tile its plans were computed from
+(`lastSamTile`). Whenever `getValidTargets` sees a different tile it clears the
+cache and recomputes from the new position. `lastSamTile` is captured in
+`SAMTargetingSystemCheckpoint.samTile` (optional additive field, so
+`CHECKPOINT_VERSION` stays 5), keeping resumes deterministic.
+
+No engagement capability was added: mid-flight (untargetable) nukes are still
+ignored by both land SAMs and ships; only stale plans on moving ships are fixed.
+
+Tests: `tests/MissileDefenseShipRange.test.ts` (short-range config) has a ship
+that caches a nuke while out of range, then sails onto the nuke's target tile;
+the nuke is intercepted after the fix and survives without it. A control test
+pins that a land SAM still ignores an untargetable mid-flight segment.
+
+Verification: `npx tsc --noEmit` and `npm run lint` clean; the ship suites pass;
+`tests/core` + ship suites: 478 passed with only the documented pre-existing
+`SAMLauncherExecution` dynamic-range failure; `tests/core/Checkpoint.test.ts`
+11 passed.
+
+## Fleet formations: tight (default) and loose (2026-12-13)
+
+A fleet can now hold one of two formations, toggled per fleet from its panel:
+
+- **Tight** (default, unchanged): rigid. Every ship sails to its ordinary slot
+  and stays exactly on it; slot spacing is the historical `FORMATION_SPACING`
+  = 15 tiles.
+- **Loose**: slot spacing is `LOOSE_FORMATION_SPACING` = 45 (3x). Ships still
+  have an ordinary slot (`formationBaseTile`) but idle by wandering to random
+  water tiles within `LOOSE_VEER_RADIUS` = 5 tiles of it.
+
+Core:
+
+- `FleetFormation` type and two optional `WarshipState` fields: `fleetFormation`
+  ("tight" when absent, so old checkpoints/ships are unchanged) and
+  `formationBaseTile` (the ordinary slot; `patrolTile` is the current wander
+  point). Duplicated on every fleet member, like `fleetMoveRate`.
+- `assignFleetFormation(mg, ships, anchor, formation?)` now takes the mode
+  (default: the mode the ships already carry, so a manual fleet move keeps a
+  loose fleet loose; new fleets are tight). It sets `patrolTile`,
+  `formationBaseTile`, `fleetFormation` and `fleetMoveRate`. If an exact slot is
+  over land it now falls back to the nearest free water tile to the slot and
+  then to the anchor (used tiles still excluded), so ships never stack.
+- `fleetFormationStep(mg, ship, pathfinder, random)` replaces the three copies
+  of `moveToPatrolTile` in `WarshipExecution`, `MissileShipExecution` and
+  `MissileDefenseShipExecution`. Tight behavior is byte-for-byte the old logic.
+  A loose ship sitting on its wander point rolls `random.chance(60)` per move
+  tick; on a hit it picks a new target with `pickLooseVeerTile` (same water
+  component, not the slot). An unreachable wander point falls back to the base
+  slot. The RNG is each execution's checkpointed `PseudoRandom`, so resumes are
+  deterministic.
+- `UnitImpl.updateWarshipState` compares/preserves the new fields (otherwise
+  updating `patrolTile` would drop them). `Unit.hash()` folds in the mode and
+  base tile; non-fleet units add 0, so existing hashes do not move.
+- `CHECKPOINT_VERSION` stays 5: both new fields are optional and live inside the
+  already-captured `WarshipState`.
+
+Wire / client:
+
+- New intent `set_fleet_formation { fleetId, formation: "tight" | "loose" }`,
+  appended **last** to `IntentSchema`/`Intent` so existing binary ordinals are
+  unchanged (`tests/zbin/wire.test.ts` covers both values).
+- `SetFleetFormationExecution` filters `player.units(...WarShips.types)` by
+  `fleetId` (so a foreign fleet id matches nothing) and re-forms the fleet
+  around its centroid with the requested mode.
+- `SendSetFleetFormationIntentEvent` (`Transport.ts`) sends the intent.
+- `FleetDisplay` renders each fleet as a card: the name/count/dismiss row, and
+  one row below it an attached full-width `Formation  Tight|Loose` button (blue
+  for tight, amber for loose). The mode is read from the first unit's
+  `warshipState().fleetFormation`; clicking sends the intent. Clicks are
+  stopped so they do not reach the map's input handler.
+
+Tests: `tests/core/FleetFormationModes.test.ts` (3x3 tight + loose slots at 15 /
+45, veer targets water and within radius, intent re-forms around the centroid,
+a foreign player cannot toggle it, tight ships stay exactly on the slot while
+loose ships veer and stay within `LOOSE_VEER_RADIUS`, 120-tick checkpoint
+suffix hashes identical after `restoreFromCheckpoint`), plus both values in the
+zbin wire test.
+
+Verification (2026-12-13):
+
+- `npx tsc --noEmit`, `npm run lint` and Prettier clean.
+- `tests/core` + `tests/zbin` + `tests/economy` + `tests/Warship.test.ts`: 676
+  passed with only the documented pre-existing `SAMLauncherExecution`
+  dynamic-range failure.
+- `node e2e/run.mjs --map Benelux --bots 10` -> SMOKE OK.
+- Browser-verified in headless Chrome (throwaway driver, deleted after): built a
+  Port + 3 warships on a coastal Benelux spawn, box-selected them with
+  Shift+drag and pressed Enter, then clicked the new panel row. It read
+  `Formation Tight` with all three units `tight`, flipped to `Formation Loose`
+  with `classes="fleet-formation loose"` and all units `loose`, and back to
+  tight. Screenshots: `e2e/artifacts/fleet-tight.png`, `fleet-loose.png`.
+- `tests/server/GameServerWire.test.ts` still fails on its documented
+  pre-existing golden transcript; `IntentAuthorization` and `ApiSchemas` pass.
+- Nothing is live until the Hexfront main is merged into NorrasOFF/NorraRealFront
+  and deployed.

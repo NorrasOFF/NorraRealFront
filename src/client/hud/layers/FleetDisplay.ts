@@ -1,9 +1,14 @@
 import { css, html, LitElement } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { EventBus } from "../../../core/EventBus";
-import { MAX_FLEET_SIZE, WarShips } from "../../../core/game/Game";
+import {
+  FleetFormation,
+  MAX_FLEET_SIZE,
+  WarShips,
+} from "../../../core/game/Game";
 import { Controller } from "../../Controller";
 import { CreateFleetEvent, UnitSelectionEvent } from "../../InputHandler";
+import { SendSetFleetFormationIntentEvent } from "../../Transport";
 import { GameView, UnitView } from "../../view";
 
 @customElement("fleet-display")
@@ -36,16 +41,49 @@ export class FleetDisplay extends LitElement implements Controller {
       pointer-events: auto;
     }
     .fleet-entry {
-      padding: 3px 4px;
       margin: 2px 0;
-      cursor: pointer;
-      border-radius: 2px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.04);
+      overflow: hidden;
+    }
+    .fleet-main {
+      padding: 3px 4px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 4px;
     }
-    .fleet-entry:hover {
+    .fleet-main:hover {
       background: rgba(255, 255, 255, 0.1);
+    }
+    .fleet-formation {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 2px 4px;
+      border: 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.25);
+      color: #999;
+      font-family: inherit;
+      font-size: 10px;
+      cursor: pointer;
+      user-select: none;
+      letter-spacing: 0.02em;
+    }
+    .fleet-formation:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ddd;
+    }
+    .fleet-formation-value {
+      font-weight: bold;
+      color: #8cf;
+    }
+    .fleet-formation.loose .fleet-formation-value {
+      color: #fc8;
     }
     .fleet-name-input {
       flex: 1;
@@ -121,35 +159,65 @@ export class FleetDisplay extends LitElement implements Controller {
     if (this.fleets.size === 0) return html``;
 
     return html`
-      ${[...this.fleets.entries()].map(
-        ([fleetId, units]) => html`
+      ${[...this.fleets.entries()].map(([fleetId, units]) => {
+        const formation = this.fleetFormation(units);
+        return html`
           <div class="fleet-entry">
-            <input
-              class="fleet-name-input"
-              value=${this.fleetName(fleetId)}
-              @input=${(e: InputEvent) =>
-                this.renameFleet(fleetId, (e.target as HTMLInputElement).value)}
-              @click=${(e: Event) => e.stopPropagation()}
-              @keydown=${(e: KeyboardEvent) => e.stopPropagation()}
-              @keyup=${(e: KeyboardEvent) => e.stopPropagation()}
-            />
-            <span class="fleet-count" @click=${() => this.selectFleet(units)}
-              >${units.length}/${MAX_FLEET_SIZE}</span
-            >
-            <span
-              class="fleet-dismiss"
+            <div class="fleet-main">
+              <input
+                class="fleet-name-input"
+                value=${this.fleetName(fleetId)}
+                @input=${(e: InputEvent) =>
+                  this.renameFleet(
+                    fleetId,
+                    (e.target as HTMLInputElement).value,
+                  )}
+                @click=${(e: Event) => e.stopPropagation()}
+                @keydown=${(e: KeyboardEvent) => e.stopPropagation()}
+                @keyup=${(e: KeyboardEvent) => e.stopPropagation()}
+              />
+              <span class="fleet-count" @click=${() => this.selectFleet(units)}
+                >${units.length}/${MAX_FLEET_SIZE}</span
+              >
+              <span
+                class="fleet-dismiss"
+                @pointerdown=${(e: Event) => e.stopPropagation()}
+                @pointerup=${(e: Event) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  this.dismissFleet(units);
+                }}
+                >x</span
+              >
+            </div>
+            <button
+              class="fleet-formation ${formation}"
+              title="Toggle this fleet's formation (tight: rigid, loose: veering)"
               @pointerdown=${(e: Event) => e.stopPropagation()}
-              @pointerup=${(e: Event) => {
+              @click=${(e: Event) => {
                 e.stopPropagation();
-                e.preventDefault();
-                this.dismissFleet(units);
+                this.toggleFormation(fleetId, units);
               }}
-              >x</span
             >
+              <span class="fleet-formation-label">Formation</span>
+              <span class="fleet-formation-value"
+                >${formation === "loose" ? "Loose" : "Tight"}</span
+              >
+            </button>
           </div>
-        `,
-      )}
+        `;
+      })}
     `;
+  }
+
+  private fleetFormation(units: UnitView[]): FleetFormation {
+    return units[0]?.warshipState().fleetFormation ?? "tight";
+  }
+
+  private toggleFormation(fleetId: number, units: UnitView[]): void {
+    const next: FleetFormation =
+      this.fleetFormation(units) === "tight" ? "loose" : "tight";
+    this.eventBus?.emit(new SendSetFleetFormationIntentEvent(fleetId, next));
   }
 
   private fleetName(fleetId: number): string {

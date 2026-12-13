@@ -16,6 +16,7 @@ import { PathStatus } from "../pathfinding/types";
 import { PseudoRandom, PseudoRandomState } from "../PseudoRandom";
 import {
   bulkShipSpawnTile,
+  fleetFormationStep,
   shipMoveInterval,
   shipRandomSeed,
   shipShouldMove,
@@ -167,20 +168,8 @@ export class MissileShipExecution implements Execution {
   }
 
   private moveToPatrolTile(): void {
-    const patrolTile = this.warship.warshipState().patrolTile;
-    if (patrolTile === undefined) return;
-    if (this.warship.tile() === patrolTile) return;
-
-    const moveRate = this.warship.warshipState().fleetMoveRate ?? 1;
-    if (!shipShouldMove(moveRate, this.mg.ticks())) return;
-
-    const result = this.pathfinder.next(this.warship.tile(), patrolTile);
-    if (
-      result.status === PathStatus.NEXT ||
-      result.status === PathStatus.COMPLETE
-    ) {
-      this.warship.move(result.node);
-    }
+    // Tight fleets hold their slot exactly; loose fleets veer around it.
+    fleetFormationStep(this.mg, this.warship, this.pathfinder, this.random);
   }
 
   private randomTile(): number | undefined {

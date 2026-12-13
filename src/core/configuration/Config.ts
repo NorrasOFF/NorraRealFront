@@ -434,16 +434,16 @@ export class Config {
     let baseGold: number;
     switch (rel) {
       case "ally":
-        baseGold = 35_000;
+        baseGold = 30_000;
         break;
       case "team":
-        baseGold = 30_000;
-        break;
-      case "other":
         baseGold = 25_000;
         break;
+      case "other":
+        baseGold = 20_000;
+        break;
       case "self":
-        baseGold = 30_000;
+        baseGold = 25_000;
         break;
     }
     return toInt(baseGold * this.goldMultiplierFor(player));

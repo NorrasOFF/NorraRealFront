@@ -618,7 +618,9 @@ export class UnitImpl implements Unit {
       merged.state === this._warshipState.state &&
       merged.patrolTile === this._warshipState.patrolTile &&
       merged.retreatPort === this._warshipState.retreatPort &&
-      merged.fleetMoveRate === this._warshipState.fleetMoveRate
+      merged.fleetMoveRate === this._warshipState.fleetMoveRate &&
+      merged.fleetFormation === this._warshipState.fleetFormation &&
+      merged.formationBaseTile === this._warshipState.formationBaseTile
     )
       return;
     this._warshipState = {
@@ -626,6 +628,8 @@ export class UnitImpl implements Unit {
       patrolTile: merged.patrolTile,
       retreatPort: merged.retreatPort,
       fleetMoveRate: merged.fleetMoveRate,
+      fleetFormation: merged.fleetFormation,
+      formationBaseTile: merged.formationBaseTile,
       lastCombatTick: this._warshipState.lastCombatTick,
       veterancy: this._warshipState.veterancy,
       veterancyProgress: this._warshipState.veterancyProgress,
@@ -747,6 +751,10 @@ export class UnitImpl implements Unit {
     h = (h + (this._targetPlayer?.smallID() ?? 0) * 131) | 0;
     h = (h + (this._fleetId ?? 0) + (this._hasTrainStation ? 1 : 0)) | 0;
     h = (h + (this._maxHealthOverride ?? 0)) | 0;
+    // Fleet formation state: mode and the ordinary slot. Non-fleet units add 0,
+    // so their hashes are unchanged.
+    h = (h + (this._warshipState?.fleetFormation === "loose" ? 1 : 0)) | 0;
+    h = (h + (this._warshipState?.formationBaseTile ?? 0)) | 0;
     return h;
   }
 

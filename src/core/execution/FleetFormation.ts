@@ -1,7 +1,22 @@
-import { Game, Unit, UnitType } from "../game/Game";
+import { FleetFormation, Game, Unit, UnitType } from "../game/Game";
 import { TileRef } from "../game/GameMap";
+import { WaterPathFinder } from "../pathfinding/PathFinder";
+import { PathStatus } from "../pathfinding/types";
+import { PseudoRandom } from "../PseudoRandom";
 
+/** Tight (rigid) formation: the historical 15-tile slot spacing. */
 const FORMATION_SPACING = 15;
+/** Loose formation: triple the tight spacing, so ships spread out. */
+export const LOOSE_FORMATION_SPACING = FORMATION_SPACING * 3;
+/** How many tiles a loose ship may veer from its ordinary slot. */
+export const LOOSE_VEER_RADIUS = 5;
+/** 1-in-N chance per move tick to pick a new wander point at the slot. */
+export const LOOSE_VEER_CHANCE = 60;
+
+/** Slot spacing in tiles for a formation mode. */
+export function formationSpacing(formation: FleetFormation): number {
+  return formation === "loose" ? LOOSE_FORMATION_SPACING : FORMATION_SPACING;
+}
 
 function isCoreShip(type: UnitType): boolean {
   return type === UnitType.MissileShip || type === UnitType.MissileDefenseShip;
@@ -128,16 +143,121 @@ export function shipRandomSeed(tick: number, bulkSpawnIndex?: number): number {
 }
 
 /**
+ * The formation mode shared by a group of ships. Ships that are not in a fleet
+ * have no mode; a mixed selection falls back to `tight` (the rigid, historical
+ * behavior).
+ */
+export function fleetFormationOf(ships: Unit[]): FleetFormation {
+  let mode: FleetFormation | undefined;
+  for (const ship of ships) {
+    if (ship.fleetId() === undefined) continue;
+    const formation = ship.warshipState().fleetFormation;
+    if (formation === undefined) continue;
+    if (mode === undefined) {
+      mode = formation;
+    } else if (mode !== formation) {
+      return "tight";
+    }
+  }
+  return mode ?? "tight";
+}
+
+/**
+ * Pick a water tile a loose ship may veer to: within `LOOSE_VEER_RADIUS` tiles
+ * of its ordinary slot, in the same water component, and not the slot itself.
+ * Uses the calling execution's checkpointed PRNG, so resumes are deterministic.
+ */
+export function pickLooseVeerTile(
+  mg: Game,
+  baseTile: TileRef,
+  random: PseudoRandom,
+): TileRef | undefined {
+  const baseX = mg.x(baseTile);
+  const baseY = mg.y(baseTile);
+  const component = mg.getWaterComponent(baseTile);
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const x = baseX + random.nextInt(-LOOSE_VEER_RADIUS, LOOSE_VEER_RADIUS + 1);
+    const y = baseY + random.nextInt(-LOOSE_VEER_RADIUS, LOOSE_VEER_RADIUS + 1);
+    if (!mg.isValidCoord(x, y)) continue;
+    const tile = mg.ref(x, y);
+    if (tile === baseTile || !mg.isWater(tile)) continue;
+    if (component !== null && !mg.hasWaterComponent(tile, component)) {
+      continue;
+    }
+    return tile;
+  }
+  return undefined;
+}
+
+/**
+ * One fleet ship's movement step: hold the formation slot, or (loose) wander a
+ * few tiles around it. Returns true when the ship moved.
+ *
+ * Shared by the warship / missile ship / missile defense ship executions so the
+ * three hold formation identically. Tight behavior is exactly the previous
+ * `moveToPatrolTile`: path to the slot and stop on it.
+ */
+export function fleetFormationStep(
+  mg: Game,
+  ship: Unit,
+  pathfinder: WaterPathFinder,
+  random: PseudoRandom,
+): boolean {
+  const state = ship.warshipState();
+  let patrolTile = state.patrolTile;
+  if (patrolTile === undefined) return false;
+
+  const moveRate = state.fleetMoveRate ?? 1;
+  if (!shipShouldMove(moveRate, mg.ticks())) return false;
+
+  const baseTile = state.formationBaseTile;
+  const loose = state.fleetFormation === "loose" && baseTile !== undefined;
+
+  if (ship.tile() === patrolTile) {
+    if (!loose) return false;
+    // Sitting on the current wander point: occasionally pick a new one.
+    if (!random.chance(LOOSE_VEER_CHANCE)) return false;
+    const next = pickLooseVeerTile(mg, baseTile!, random);
+    if (next === undefined) return false;
+    ship.updateWarshipState({ patrolTile: next });
+    patrolTile = next;
+  }
+
+  const result = pathfinder.next(ship.tile(), patrolTile);
+  switch (result.status) {
+    case PathStatus.COMPLETE:
+    case PathStatus.NEXT:
+      ship.move(result.node);
+      return true;
+    case PathStatus.NOT_FOUND:
+      if (loose) {
+        // An unreachable wander point must not strand the ship: fall back to
+        // the ordinary slot and try again from there.
+        ship.updateWarshipState({ patrolTile: baseTile });
+      }
+      return false;
+  }
+  return false;
+}
+
+/**
  * Assign each ship a compact, evenly-spaced grid slot around `anchor`, with
  * missile ships (MissileShip + MissileDefenseShip) in the center. Sets each
- * ship's patrolTile and fleetMoveRate.
+ * ship's patrolTile, formationBaseTile, fleet formation and fleetMoveRate.
+ *
+ * `formation` defaults to the mode the ships already carry, so a manual fleet
+ * move keeps a loose fleet loose. New fleets start tight.
  */
 export function assignFleetFormation(
   mg: Game,
   ships: Unit[],
   anchor: TileRef,
+  formation?: FleetFormation,
 ): void {
   if (ships.length === 0) return;
+
+  const mode = formation ?? fleetFormationOf(ships);
+  const spacing = formationSpacing(mode);
 
   // Core ships (missile / missile-defense) take the innermost slots.
   const ordered = [...ships].sort((a, b) => {
@@ -156,8 +276,8 @@ export function assignFleetFormation(
     const row = Math.floor(i / gridSize) - half;
     const col = (i % gridSize) - half;
     offsets.push({
-      dx: col * FORMATION_SPACING,
-      dy: row * FORMATION_SPACING,
+      dx: col * spacing,
+      dy: row * spacing,
     });
   }
   offsets.sort(
@@ -171,12 +291,21 @@ export function assignFleetFormation(
 
   ordered.forEach((ship, i) => {
     const offset = offsets[i];
+    // Prefer the exact slot; if it is over land (or out of map), take the
+    // nearest free water tile to it, then to the fleet anchor. The anchor
+    // fallback still excludes used tiles, so ships never stack on one tile.
     const formationTile =
       findWaterTile(mg, anchorX + offset.dx, anchorY + offset.dy, usedTiles) ??
+      findWaterTile(mg, anchorX, anchorY, usedTiles) ??
       anchor;
 
     usedTiles.add(formationTile);
-    ship.updateWarshipState({ patrolTile: formationTile, fleetMoveRate });
+    ship.updateWarshipState({
+      patrolTile: formationTile,
+      formationBaseTile: formationTile,
+      fleetFormation: mode,
+      fleetMoveRate,
+    });
     ship.setTargetTile(undefined);
   });
 }
