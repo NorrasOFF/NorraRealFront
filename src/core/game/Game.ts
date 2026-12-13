@@ -28,6 +28,16 @@ export type PlayerID = string;
 export type Tick = number;
 export type Gold = bigint;
 
+/**
+ * How a fleet holds its formation.
+ *
+ * - `tight` (default): rigid. Every ship sails to its ordinary slot and stays
+ *   exactly on it, at the historical 15-tile spacing.
+ * - `loose`: ships keep a wider (3x) slot spacing and are allowed to veer a
+ *   few tiles around their ordinary slot while they hold position.
+ */
+export type FleetFormation = "tight" | "loose";
+
 export type WarshipState = {
   state: "patrolling" | "retreating" | "docked";
   patrolTile?: TileRef;
@@ -39,6 +49,16 @@ export type WarshipState = {
   veterancy: number;
   veterancyProgress: number;
   fleetMoveRate?: number;
+  /**
+   * Formation mode of the ship's fleet. Every member of a fleet carries the
+   * same value; absent means `tight`, so old checkpoints restore unchanged.
+   */
+  fleetFormation?: FleetFormation;
+  /**
+   * The ship's ordinary formation slot around the fleet anchor. Loose ships
+   * veer around this tile; `patrolTile` is their current wander point.
+   */
+  formationBaseTile?: TileRef;
 };
 
 export type TransportShipState = {

@@ -27,6 +27,7 @@ import { NoOpExecution } from "./NoOpExecution";
 import { PauseExecution } from "./PauseExecution";
 import { QuickChatExecution } from "./QuickChatExecution";
 import { RetreatExecution } from "./RetreatExecution";
+import { SetFleetFormationExecution } from "./SetFleetFormationExecution";
 import { SetTollRateExecution } from "./SetTollRateExecution";
 import { SetUniversalTollRateExecution } from "./SetUniversalTollRateExecution";
 import { SpawnExecution } from "./SpawnExecution";
@@ -154,6 +155,12 @@ export class Executor {
         return new CreateFleetExecution(player, intent.unitIds);
       case "leave_fleet":
         return new LeaveFleetExecution(player, intent.unitIds);
+      case "set_fleet_formation":
+        return new SetFleetFormationExecution(
+          player,
+          intent.fleetId,
+          intent.formation,
+        );
       case "quick_chat":
         return new QuickChatExecution(
           player,

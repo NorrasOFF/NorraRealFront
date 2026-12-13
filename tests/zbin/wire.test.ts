@@ -110,6 +110,8 @@ const SAMPLE_INTENTS: StampedIntent[] = [
     targetClientID: P2,
     teamIndex: null,
   },
+  { type: "set_fleet_formation", clientID: P1, fleetId: 4, formation: "loose" },
+  { type: "set_fleet_formation", clientID: P2, fleetId: 7, formation: "tight" },
   {
     type: "quick_chat",
     clientID: P1,

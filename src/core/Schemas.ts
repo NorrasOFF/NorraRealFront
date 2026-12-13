@@ -62,7 +62,8 @@ export type Intent =
   | TogglePauseIntent
   | UpdateGameConfigIntent
   | ToggleGameStartTimer
-  | AssignPlayerTeamIntent;
+  | AssignPlayerTeamIntent
+  | SetFleetFormationIntent;
 
 export type AttackIntent = z.infer<typeof AttackIntentSchema>;
 export type CancelAttackIntent = z.infer<typeof CancelAttackIntentSchema>;
@@ -105,6 +106,9 @@ export type LeaveFleetIntent = z.infer<typeof LeaveFleetIntentSchema>;
 export type KickPlayerIntent = z.infer<typeof KickPlayerIntentSchema>;
 export type AssignPlayerTeamIntent = z.infer<
   typeof AssignPlayerTeamIntentSchema
+>;
+export type SetFleetFormationIntent = z.infer<
+  typeof SetFleetFormationIntentSchema
 >;
 export type TogglePauseIntent = z.infer<typeof TogglePauseIntentSchema>;
 export type UpdateGameConfigIntent = z.infer<
@@ -784,6 +788,12 @@ export const LeaveFleetIntentSchema = z.object({
   unitIds: z.array(zb.uint()),
 });
 
+export const SetFleetFormationIntentSchema = z.object({
+  type: z.literal("set_fleet_formation"),
+  fleetId: zb.uint(),
+  formation: z.enum(["tight", "loose"]),
+});
+
 export const QuickChatIntentSchema = z.object({
   type: z.literal("quick_chat"),
   recipient: MappedID,
@@ -872,6 +882,7 @@ export const IntentSchema = z.discriminatedUnion("type", [
   DestroyRailroadIntentSchema,
   // Appended last: adding a union variant must not move existing tag ordinals.
   AssignPlayerTeamIntentSchema,
+  SetFleetFormationIntentSchema,
 ]);
 
 // StampedIntent = Intent with server-stamped clientID (used in turns and execution)

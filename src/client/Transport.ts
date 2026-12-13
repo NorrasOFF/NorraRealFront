@@ -3,6 +3,7 @@ import { ZbContext } from "../../zbin";
 import { EventBus, GameEvent } from "../core/EventBus";
 import {
   AllPlayers,
+  FleetFormation,
   GameType,
   Gold,
   PlayerID,
@@ -179,6 +180,13 @@ export class SendCreateFleetIntentEvent implements GameEvent {
 
 export class SendLeaveFleetIntentEvent implements GameEvent {
   constructor(public readonly unitIds: number[]) {}
+}
+
+export class SendSetFleetFormationIntentEvent implements GameEvent {
+  constructor(
+    public readonly fleetId: number,
+    public readonly formation: FleetFormation,
+  ) {}
 }
 
 export class CancelAttackIntentEvent implements GameEvent {
@@ -374,6 +382,10 @@ export class Transport {
 
     this.eventBus.on(SendLeaveFleetIntentEvent, (e) =>
       this.onSendLeaveFleetIntent(e),
+    );
+
+    this.eventBus.on(SendSetFleetFormationIntentEvent, (e) =>
+      this.onSendSetFleetFormationIntent(e),
     );
 
     this.eventBus.on(SendKickPlayerIntentEvent, (e) =>
@@ -880,6 +892,16 @@ export class Transport {
     this.sendIntent({
       type: "leave_fleet",
       unitIds: event.unitIds,
+    });
+  }
+
+  private onSendSetFleetFormationIntent(
+    event: SendSetFleetFormationIntentEvent,
+  ) {
+    this.sendIntent({
+      type: "set_fleet_formation",
+      fleetId: event.fleetId,
+      formation: event.formation,
     });
   }
 

@@ -18,8 +18,8 @@ import { PseudoRandom, PseudoRandomState } from "../PseudoRandom";
 import { findMinimumBy } from "../Util";
 import {
   bulkShipSpawnTile,
+  fleetFormationStep,
   shipRandomSeed,
-  shipShouldMove,
 } from "./FleetFormation";
 import { ShellExecution } from "./ShellExecution";
 
@@ -873,30 +873,10 @@ export class WarshipExecution implements Execution {
   }
 
   private moveToPatrolTile() {
-    const patrolTile = this.warship.warshipState().patrolTile;
-    if (patrolTile === undefined) {
-      return;
-    }
-    if (this.warship.tile() === patrolTile) {
-      return;
-    }
-
     // Fleets move at the slowest member's rate (missile ships step every
-    // 1.5 ticks, so a fleet containing one does too).
-    const moveRate = this.warship.warshipState().fleetMoveRate ?? 1;
-    if (!shipShouldMove(moveRate, this.mg.ticks())) {
-      return;
-    }
-
-    const result = this.pathfinder.next(this.warship.tile(), patrolTile);
-    switch (result.status) {
-      case PathStatus.COMPLETE:
-      case PathStatus.NEXT:
-        this.warship.move(result.node);
-        break;
-      case PathStatus.NOT_FOUND:
-        break;
-    }
+    // 1.5 ticks, so a fleet containing one does too). Tight fleets sail to
+    // their slot exactly; loose fleets wander a few tiles around it.
+    fleetFormationStep(this.mg, this.warship, this.pathfinder, this.random);
   }
 
   isActive(): boolean {
