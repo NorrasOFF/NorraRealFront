@@ -15,6 +15,7 @@
 import type { RendererConfig, UnitState } from "../../types";
 import {
   STRUCTURE_TYPES,
+  UT_HANGAR,
   UT_MISSILE_DEFENSE_SHIP,
   UT_MISSILE_SHIP,
 } from "../../types";
@@ -161,6 +162,7 @@ export class StructureLevelPass {
       UT_MISSILE_DEFENSE_SHIP,
       STRUCTURE_ORDER.length + 1,
     );
+    this.typeToAtlasCol.set(UT_HANGAR, STRUCTURE_ORDER.length + 2);
 
     this.kernTable = new Int8Array(CHAR_RANGE * CHAR_RANGE); // digits don't kern
 
@@ -305,7 +307,8 @@ export class StructureLevelPass {
       if (!unit.isActive) continue;
       const isShip =
         unit.unitType === UT_MISSILE_SHIP ||
-        unit.unitType === UT_MISSILE_DEFENSE_SHIP;
+        unit.unitType === UT_MISSILE_DEFENSE_SHIP ||
+        unit.unitType === UT_HANGAR;
       if (!STRUCTURE_TYPES.has(unit.unitType) && !isShip) continue;
       if (unit.level <= 1) continue;
 
