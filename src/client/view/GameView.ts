@@ -19,6 +19,7 @@ import {
 } from "../../core/game/GameUpdates";
 import { ATTACK_DELTA_OUTGOING } from "../../core/game/GameUpdateUtils";
 import {
+  GRID_SPEED_SCALE,
   MotionPlanRecord,
   TRAIN_SPEED_SCALE,
   unpackMotionPlans,
@@ -140,6 +141,8 @@ export class GameView implements GameMap {
       planId: number;
       startTick: number;
       ticksPerStep: number;
+      /** Fractional tiles-per-tick speed (fixed-point), when present. */
+      speedScaled?: number;
       path: Uint32Array;
     }
   >();
@@ -233,6 +236,7 @@ export class GameView implements GameMap {
       planId: number;
       startTick: number;
       ticksPerStep: number;
+      speedScaled?: number;
       path: Uint32Array;
     }
   > {
@@ -809,7 +813,13 @@ export class GameView implements GameMap {
       const oldTile = unit.tile();
       const dt = currentTick - plan.startTick;
       const stepIndex =
-        dt <= 0 ? 0 : Math.floor(dt / Math.max(1, plan.ticksPerStep));
+        dt <= 0
+          ? 0
+          : plan.speedScaled !== undefined
+            ? // Fractional tiles per tick: the same integer accumulator as
+              // TradeShipExecution, expressed over elapsed ticks.
+              Math.floor((dt * plan.speedScaled) / GRID_SPEED_SCALE)
+            : Math.floor(dt / Math.max(1, plan.ticksPerStep));
       const lastIndex = plan.path.length - 1;
       const idx = Math.max(0, Math.min(lastIndex, stepIndex));
       const newTile = plan.path[idx] as TileRef;
@@ -964,6 +974,13 @@ export class GameView implements GameMap {
           if (record.ticksPerStep < 1 || record.path.length < 1) {
             break;
           }
+          const speedScaled =
+            record.speed === undefined
+              ? undefined
+              : Math.round(record.speed * GRID_SPEED_SCALE);
+          if (speedScaled !== undefined && speedScaled <= 0) {
+            break;
+          }
           const existing = this.unitMotionPlans.get(record.unitId);
           if (existing && record.planId <= existing.planId) {
             break;
@@ -978,6 +995,7 @@ export class GameView implements GameMap {
             planId: record.planId,
             startTick: record.startTick,
             ticksPerStep: record.ticksPerStep,
+            speedScaled,
             path,
           });
           this.markMotionPlannedUnitIdsDirty();
