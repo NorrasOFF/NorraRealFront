@@ -478,6 +478,7 @@ export class InputHandler {
       "buildWarship",
       "BuildMissileCarrier",
       "BuildAACarrier",
+      "BuildHangar",
       "buildMIRV",
     ];
     buildKeybinds = buildKeybinds.map((i: string): string => {

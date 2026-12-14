@@ -60,8 +60,31 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
   };
 }
 
-export const USER_SETTINGS_CHANGED_EVENT = "event:user-settings-changed";
 /**
+ * One-time migration for profiles saved before the Hangar ship existed. Those
+ * profiles still store the old nuke defaults (CapsLock+4/5/6), while the new
+ * defaults put the Hangar on CapsLock+4 and move the nukes to 5/6/7. Only the
+ * exact old defaults are shifted, so custom binds are left alone.
+ */
+export function migrateLegacyKeybinds(
+  userKeybinds: Record<string, string>,
+): Record<string, string> {
+  if ("BuildHangar" in userKeybinds) return userKeybinds;
+  const migrated = { ...userKeybinds };
+  const shifts: ReadonlyArray<readonly [string, string, string]> = [
+    ["buildAtomBomb", "CapsLock+Digit4", "CapsLock+Digit5"],
+    ["buildHydrogenBomb", "CapsLock+Digit5", "CapsLock+Digit6"],
+    ["buildMIRV", "CapsLock+Digit6", "CapsLock+Digit7"],
+  ];
+  for (const [action, oldKey, newKey] of shifts) {
+    if (migrated[action] === oldKey) {
+      migrated[action] = newKey;
+    }
+  }
+  return migrated;
+}
+
+export const USER_SETTINGS_CHANGED_EVENT = "event:user-settings-changed"; /**
  * Storage key for the player's selected territory cosmetic. Stores either
  * `"pattern:<name>[:<palette>]"` or `"skin:<name>"` — patterns and skins are
  * mutually exclusive, so they share one slot.
@@ -827,7 +850,7 @@ export class UserSettings {
   keybinds(isMac: boolean): Record<string, string> {
     const merged = {
       ...getDefaultKeybinds(isMac),
-      ...this.normalizedUserKeybinds(),
+      ...migrateLegacyKeybinds(this.normalizedUserKeybinds()),
     };
     // Actually unbind key: if Unbind is clicked in UserSettingsModal, eg. for Attack Ratio Up,
     // keybind is "Null". Even if it is in default kindbinds (Y), it should not work anymore.

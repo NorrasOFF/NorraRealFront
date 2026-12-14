@@ -50,6 +50,9 @@ Behaviour summary:
   owned fleet). The escort re-forms tight around the transport every move until
   the transport lands or dies, then stays put. Foreign, unknown, or wrong-water
   fleets are ignored and the invasion proceeds normally.
+- Every buildable ship (Warship, Missile Carrier, AAC Carrier, Hangar Ship) now
+  shows the red ghost placement crosshair; MIRV keeps its existing marker
+  (`a76b6def4`).
 
 ## 3. Verification
 
