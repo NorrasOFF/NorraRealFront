@@ -7,13 +7,14 @@
 ## 1. Where things are
 
 - Repo `C:\Users\ai51940\OpenFrontIO`, local branch `defense-post-priority`.
-- Feature tip `b0fd970ed`; this handoff and the performance report are the
-  commit directly on top of it (the current branch HEAD).
+- Feature tip `b0fd970ed`; the handoff/performance-report commit `c9fb1d82f`
+  plus the final handoff-record commit are directly on top of it (branch HEAD).
 - Push target `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`.
-  This session did not push. `origin/main` was `c7fcbcfa9` when the work began.
+  This session **pushed** `d260100ec..c9fb1d82f` (plus the follow-up handoff
+  commit). `origin/main` was `c7fcbcfa9` when the work began.
 - Backup: branch `overnight-backup` points at the complete pre-split snapshot
-  (`3bdcdb26e`, temporary commit). Keep it until the split commits are pushed and
-  verified; it contains every file including the internal notes.
+  (`3bdcdb26e`, temporary commit). It contains every file including the internal
+  notes; keep it locally until the split commits have been deployed and verified.
 - `NIGHT-SPEC.md` and `NIGHT-PERF-REPORT.md` are internal orchestration notes,
   not product docs. Do not commit them; delete or ignore them. The public copy
   of the audit is `docs/OvernightPerfReport.md`.
