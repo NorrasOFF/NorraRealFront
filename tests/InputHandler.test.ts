@@ -187,6 +187,14 @@ describe("InputHandler AutoUpgrade", () => {
       );
     });
 
+    test("Caps Lock + 4 registers the Hangar build hotkey", () => {
+      inputHandler.initialize();
+      const keyup = new KeyboardEvent("keyup", { code: "Digit4", key: "4" });
+      Object.defineProperty(keyup, "getModifierState", { value: () => true });
+      window.dispatchEvent(keyup);
+      expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.HangarShip);
+    });
+
     test("toggling Caps Lock switches the selected shortcut to the matching row", () => {
       inputHandler.initialize();
       uiState.ghostStructure = UnitType.City;
