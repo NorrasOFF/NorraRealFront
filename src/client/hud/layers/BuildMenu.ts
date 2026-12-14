@@ -17,6 +17,7 @@ import {
   MouseDownEvent,
   ShowBuildMenuEvent,
   ShowEmojiMenuEvent,
+  UnitSelectionEvent,
 } from "../../InputHandler";
 import { TransformHandler } from "../../TransformHandler";
 import {
@@ -464,6 +465,9 @@ export class BuildMenu extends LitElement implements Controller {
   }
 
   public sendBuildOrUpgrade(buildableUnit: BuildableUnit, tile: TileRef): void {
+    // Choosing a build-menu card is a building selection: clear any stale
+    // warship/fleet selection before sending the build or upgrade intent.
+    this.eventBus.emit(new UnitSelectionEvent(null, false));
     if (buildableUnit.canUpgrade !== false) {
       this.eventBus.emit(
         new SendUpgradeStructureIntentEvent(

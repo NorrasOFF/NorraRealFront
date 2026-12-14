@@ -1310,6 +1310,11 @@ export class InputHandler {
   }
 
   private setGhostStructure(ghostStructure: PlayerBuildableUnitType | null) {
+    if (ghostStructure !== null) {
+      // Choosing a buildable is a building selection, so drop any stale
+      // warship/fleet selection. Deselecting a building must not clear units.
+      this.eventBus.emit(new UnitSelectionEvent(null, false));
+    }
     if (
       this.uiState.ghostStructure === ghostStructure &&
       ghostStructure !== null

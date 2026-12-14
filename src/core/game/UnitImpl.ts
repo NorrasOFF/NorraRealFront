@@ -624,7 +624,8 @@ export class UnitImpl implements Unit {
       merged.fleetMoveRate === this._warshipState.fleetMoveRate &&
       merged.fleetFormation === this._warshipState.fleetFormation &&
       merged.formationBaseTile === this._warshipState.formationBaseTile &&
-      merged.healingHangarId === this._warshipState.healingHangarId
+      merged.healingHangarId === this._warshipState.healingHangarId &&
+      merged.returnToFormation === this._warshipState.returnToFormation
     )
       return;
     this._warshipState = {
@@ -635,6 +636,7 @@ export class UnitImpl implements Unit {
       fleetFormation: merged.fleetFormation,
       formationBaseTile: merged.formationBaseTile,
       healingHangarId: merged.healingHangarId,
+      returnToFormation: merged.returnToFormation,
       lastCombatTick: this._warshipState.lastCombatTick,
       veterancy: this._warshipState.veterancy,
       veterancyProgress: this._warshipState.veterancyProgress,
@@ -761,6 +763,9 @@ export class UnitImpl implements Unit {
     h = (h + (this._warshipState?.fleetFormation === "loose" ? 1 : 0)) | 0;
     h = (h + (this._warshipState?.formationBaseTile ?? 0)) | 0;
     h = (h + (this._warshipState?.healingHangarId ?? 0)) | 0;
+    // Only an active return flag changes the hash, so ships that never entered
+    // the partial-fleet override keep their historical hashes.
+    h = (h + (this._warshipState?.returnToFormation === true ? 1 : 0)) | 0;
     return h;
   }
 

@@ -1475,3 +1475,71 @@ describe("InputHandler right-click cancels unit selection (#4692)", () => {
     ).toBe(true);
   });
 });
+
+describe("Selecting a building clears the unit selection", () => {
+  let inputHandler: InputHandler;
+  let eventBus: EventBus;
+  let uiState: UIState;
+
+  beforeEach(() => {
+    new UserSettings().removeCached(KEYBINDS_KEY, false);
+    eventBus = new EventBus();
+    uiState = {
+      attackRatio: 20,
+      ghostStructure: null,
+      rocketDirectionUp: true,
+      upgradeMultiplier: 1,
+    } as UIState;
+    inputHandler = new InputHandler(
+      {
+        inSpawnPhase: () => false,
+        myPlayer: () => ({ isAlive: () => true }),
+      } as unknown as GameView,
+      uiState,
+      document.createElement("canvas"),
+      eventBus,
+    );
+  });
+
+  afterEach(() => inputHandler.destroy());
+
+  const deselectEvents = (spy: ReturnType<typeof vi.spyOn>) =>
+    spy.mock.calls
+      .map((c: unknown[]) => c[0])
+      .filter(
+        (e: unknown): e is UnitSelectionEvent =>
+          e instanceof UnitSelectionEvent && !e.isSelected,
+      );
+
+  it("emits UnitSelectionEvent(null, false) when a buildable is selected", () => {
+    const emit = vi.spyOn(eventBus, "emit");
+    inputHandler["setGhostStructure"](UnitType.City);
+
+    const deselect = deselectEvents(emit);
+    expect(deselect).toHaveLength(1);
+    expect(deselect[0].unit).toBeNull();
+    expect(deselect[0].isSelected).toBe(false);
+    expect(uiState.ghostStructure).toBe(UnitType.City);
+  });
+
+  it("does not emit a deselection when the building is cleared", () => {
+    uiState.ghostStructure = UnitType.City;
+    const emit = vi.spyOn(eventBus, "emit");
+
+    inputHandler["setGhostStructure"](null);
+
+    expect(deselectEvents(emit)).toHaveLength(0);
+    expect(uiState.ghostStructure).toBeNull();
+  });
+
+  it("clears the selection through the build hotkey path", () => {
+    inputHandler.initialize();
+    inputHandler["keybinds"] = getDefaultKeybinds(false);
+    const emit = vi.spyOn(eventBus, "emit");
+
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "Digit1" }));
+
+    expect(deselectEvents(emit).length).toBeGreaterThan(0);
+    expect(uiState.ghostStructure).toBe(UnitType.City);
+  });
+});
