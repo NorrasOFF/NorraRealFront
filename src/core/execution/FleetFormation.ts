@@ -266,6 +266,22 @@ export function fleetFormationStep(
   if (!shipShouldMove(moveRate, mg.ticks())) return false;
 
   const baseTile = state.formationBaseTile;
+
+  // A partially moved fleet ship has reached its temporary manual destination:
+  // drop the override and head back to its ordinary formation slot. Healing
+  // ships have no formationBaseTile, so their Hangar detour is untouched.
+  if (
+    state.returnToFormation === true &&
+    baseTile !== undefined &&
+    ship.tile() === patrolTile
+  ) {
+    ship.updateWarshipState({
+      patrolTile: baseTile,
+      returnToFormation: false,
+    });
+    return false;
+  }
+
   const loose = state.fleetFormation === "loose" && baseTile !== undefined;
 
   if (ship.tile() === patrolTile) {
@@ -363,6 +379,9 @@ export function assignFleetFormation(
       formationBaseTile: formationTile,
       fleetFormation: mode,
       fleetMoveRate,
+      // A whole-fleet re-anchor is the permanent formation: drop any temporary
+      // partial-move override.
+      returnToFormation: false,
     });
     ship.setTargetTile(undefined);
   });

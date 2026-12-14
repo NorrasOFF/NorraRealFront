@@ -65,6 +65,13 @@ export type WarshipState = {
    * other ships, so old checkpoints restore unchanged.
    */
   healingHangarId?: number;
+  /**
+   * Set when only part of a fleet was manually moved. The ship travels to its
+   * temporary `patrolTile`, then returns to its ordinary `formationBaseTile`
+   * slot. Absent for whole-fleet moves and non-fleet ships, so old checkpoints
+   * restore unchanged.
+   */
+  returnToFormation?: boolean;
 };
 
 export type TransportShipState = {
