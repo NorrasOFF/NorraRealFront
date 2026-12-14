@@ -381,6 +381,7 @@ export function restoreExecution(
         ownerUnit,
         target,
         data.ownerUnitId,
+        data.damagePercent,
       );
       if (!exec.restoreCheckpoint(game, data)) return undefined;
       return exec;

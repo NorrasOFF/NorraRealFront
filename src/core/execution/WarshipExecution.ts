@@ -775,6 +775,8 @@ export class WarshipExecution implements Execution {
           this.warship.owner(),
           this.warship,
           this.warship.targetUnit()!,
+          undefined,
+          50, // warship shells deal half the rolled shell damage
         ),
       );
       if (!this.warship.targetUnit()!.hasHealth()) {
