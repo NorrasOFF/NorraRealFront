@@ -267,7 +267,7 @@ export const WarShips = unitTypeGroup([
 ] as const);
 
 /** Maximum number of ships allowed in a single fleet. */
-export const MAX_FLEET_SIZE = 25;
+export const MAX_FLEET_SIZE = 30;
 
 export const Structures = unitTypeGroup([
   UnitType.City,
