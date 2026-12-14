@@ -1043,7 +1043,7 @@ export class Config {
   }
 
   warshipShellSpeed(): number {
-    return 2; // tiles per tick
+    return 3; // tiles per tick
   }
 
   radiusPortSpawn() {
