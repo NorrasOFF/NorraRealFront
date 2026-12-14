@@ -10,7 +10,11 @@ import {
 } from "../../../core/game/Game";
 import { UserSettings } from "../../../core/game/UserSettings";
 import { Controller } from "../../Controller";
-import { BeginBuildDragEvent, ToggleStructureEvent } from "../../InputHandler";
+import {
+  BeginBuildDragEvent,
+  ToggleStructureEvent,
+  UnitSelectionEvent,
+} from "../../InputHandler";
 import { UIState } from "../../UIState";
 import { renderNumber, translateText } from "../../Utils";
 import { GameView } from "../../view";
@@ -424,6 +428,8 @@ export class UnitDisplay extends LitElement implements Controller {
               // arming a x5 city upgrade).
               this.uiState.upgradeMultiplier = 1;
               this.uiState.ghostStructure = unitType;
+              // Picking a hotbar building clears any stale unit selection.
+              this.eventBus.emit(new UnitSelectionEvent(null, false));
             }
             this.requestUpdate();
           }}
