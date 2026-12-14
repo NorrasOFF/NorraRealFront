@@ -9,6 +9,7 @@ import {
   TerraNullius,
   Unit,
   UnitType,
+  WarShips,
 } from "../game/Game";
 import { TileRef } from "../game/GameMap";
 import { MotionPlanRecord } from "../game/MotionPlans";
@@ -20,6 +21,7 @@ import {
 import { transportShipStagger } from "../pathfinding/PathfinderStagger";
 import { PathStatus } from "../pathfinding/types";
 import { AttackExecution } from "./AttackExecution";
+import { assignFleetFormation, isShipHealingAtHangar } from "./FleetFormation";
 import { WarshipExecution } from "./WarshipExecution";
 
 export interface TransportShipExecutionCheckpoint {
@@ -59,6 +61,11 @@ export interface TransportShipExecutionCheckpoint {
    * execution was added; restoring then must add it exactly once.
    */
   escortExecutionAdded?: boolean;
+  /**
+   * Fleet assigned to accompany this invasion, when one was requested and
+   * validated at init. Optional so pre-escort saves restore unchanged.
+   */
+  fleetId?: number;
 }
 
 export class TransportShipExecution implements Execution {
@@ -84,6 +91,11 @@ export class TransportShipExecution implements Execution {
   /** Legacy separate-escort unit restored from an intermediate checkpoint. */
   private escortWarship: Unit | undefined;
   private escortExecutionAdded = false;
+  /**
+   * Validated escort fleet id. `undefined` when no fleet was requested, or when
+   * the requested fleet is not the attacker's / has no ship on this water body.
+   */
+  private escortedFleetId: number | undefined;
 
   private originalOwner: Player;
   private stagger: number;
@@ -94,6 +106,8 @@ export class TransportShipExecution implements Execution {
     private troops: number,
     private escort: boolean = false,
     stagger?: number,
+    /** Fleet requested by the player; only applied after validation at init. */
+    private requestedFleetId?: number,
   ) {
     this.originalOwner = this.attacker;
     // Assigned once, at construction, so the slot is part of the execution's
@@ -216,6 +230,12 @@ export class TransportShipExecution implements Execution {
           targetTile: this.dst,
         });
 
+    // Resolve the requested escort fleet against the launch water. A fleet that
+    // is not the attacker's, or has no ship on this water body, is ignored: the
+    // invasion still goes out, just without the escort.
+    this.escortedFleetId = this.resolveEscortFleet();
+    this.updateFleetEscort();
+
     const fullPath = this.pathFinder.findPath(this.src, this.dst) ?? [this.src];
     if (fullPath.length === 0 || fullPath[0] !== this.src) {
       fullPath.unshift(this.src);
@@ -273,6 +293,7 @@ export class TransportShipExecution implements Execution {
         stagger: this.stagger,
         escortWarshipId: this.escortWarship?.id() ?? null,
         escortExecutionAdded: this.escortExecutionAdded,
+        fleetId: this.escortedFleetId,
       } satisfies TransportShipExecutionCheckpoint,
     };
   }
@@ -309,6 +330,7 @@ export class TransportShipExecution implements Execution {
         ? undefined
         : game.unit(data.escortWarshipId);
     this.escortExecutionAdded = data.escortExecutionAdded ?? false;
+    this.escortedFleetId = data.fleetId;
     if (data.boatId === null) {
       this.boat = undefined as unknown as Unit;
     } else {
@@ -441,6 +463,7 @@ export class TransportShipExecution implements Execution {
       }
       case PathStatus.NEXT:
         this.boat.move(result.node);
+        this.updateFleetEscort();
         break;
       case PathStatus.NOT_FOUND: {
         const map = this.mg.map();
@@ -483,6 +506,51 @@ export class TransportShipExecution implements Execution {
 
   isActive(): boolean {
     return this.active;
+  }
+
+  /**
+   * Ships of `fleetId` that may follow the transport right now: active, still
+   * in the fleet, not healing at a Hangar, and on the given water component.
+   * Only the attacker's own units are ever returned, so a foreign fleet id can
+   * never move another player's ships.
+   */
+  private escortFleetShips(fleetId: number, component: number): Unit[] {
+    return this.attacker
+      .units(WarShips.types)
+      .filter(
+        (ship) =>
+          ship.isActive() &&
+          ship.fleetId() === fleetId &&
+          !isShipHealingAtHangar(ship) &&
+          this.mg.hasWaterComponent(ship.tile(), component),
+      );
+  }
+
+  /**
+   * The requested fleet id when it can escort from the launch water, otherwise
+   * `undefined`. Invalid requests fall back to a normal transport.
+   */
+  private resolveEscortFleet(): number | undefined {
+    if (this.requestedFleetId === undefined) return undefined;
+    const component = this.mg.getWaterComponent(this.boat.tile());
+    if (component === null) return undefined;
+    const ships = this.escortFleetShips(this.requestedFleetId, component);
+    return ships.length > 0 ? this.requestedFleetId : undefined;
+  }
+
+  /**
+   * Re-form the escort fleet around the transport's current tile, forcing the
+   * tight formation. Called after every transport move; once the transport
+   * lands or is destroyed this is no longer called and the fleet stays put.
+   */
+  private updateFleetEscort(): void {
+    if (this.escortedFleetId === undefined) return;
+    if (this.boat === undefined || !this.boat.isActive()) return;
+    const component = this.mg.getWaterComponent(this.boat.tile());
+    if (component === null) return;
+    const ships = this.escortFleetShips(this.escortedFleetId, component);
+    if (ships.length === 0) return;
+    assignFleetFormation(this.mg, ships, this.boat.tile(), "tight");
   }
 
   /**

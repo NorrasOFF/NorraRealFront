@@ -266,9 +266,22 @@ describe("RadialMenuElements", () => {
       };
     });
 
-    function escortItem() {
+    function transportItem(id: "boat_transport" | "boat_escort") {
       return boatMenuElement.subMenu!(mockParams).find(
-        (item) => item.id === "boat_escort",
+        (item) => item.id === id,
+      )!;
+    }
+
+    function escortItem() {
+      return transportItem("boat_escort");
+    }
+
+    function fleetItem(
+      fleetId: number,
+      transportId: "boat_transport" | "boat_escort" = "boat_escort",
+    ) {
+      return transportItem(transportId).subMenu!(mockParams).find(
+        (item) => item.id === `boat_fleet_${fleetId}`,
       )!;
     }
 
@@ -280,6 +293,15 @@ describe("RadialMenuElements", () => {
       ]);
     });
 
+    it("makes both transport types lead to a fleet-choice step", () => {
+      for (const id of ["boat_transport", "boat_escort"] as const) {
+        const options = transportItem(id).subMenu!(mockParams);
+        expect(options[0].id).toBe("boat_fleet_none");
+        // No owned fleets in the default mock: just the "No fleet" option.
+        expect(options).toHaveLength(1);
+      }
+    });
+
     it("disables the escorted option when the player cannot afford the warship", () => {
       (mockPlayer as any).gold = vi.fn(() => 0n);
       expect(escortItem().disabled(mockParams)).toBe(true);
@@ -289,13 +311,43 @@ describe("RadialMenuElements", () => {
       expect(escortItem().disabled(mockParams)).toBe(false);
     });
 
-    it("sends the invasion with escort=true", async () => {
-      await escortItem().action!(mockParams);
+    it("sends the invasion with escort=true when No fleet is chosen", async () => {
+      await transportItem("boat_escort").subMenu!(mockParams).find(
+        (item) => item.id === "boat_fleet_none",
+      )!.action!(mockParams);
 
       expect(
         (mockParams as any).playerActionHandler.handleBoatAttack,
       ).toHaveBeenCalledWith(mockPlayer, mockTile, true);
       expect(mockParams.closeMenu).toHaveBeenCalled();
+    });
+
+    it("lists owned fleets by ascending fleet id and sends the chosen id", () => {
+      const ship = (fleetId?: number) => ({ fleetId: () => fleetId }) as any;
+      (mockPlayer as any).units = vi.fn(() => [
+        ship(7),
+        ship(2),
+        ship(undefined),
+        ship(7),
+      ]);
+
+      expect(escortItem().subMenu!(mockParams).map((item) => item.id)).toEqual([
+        "boat_fleet_none",
+        "boat_fleet_2",
+        "boat_fleet_7",
+      ]);
+
+      fleetItem(7).action!(mockParams);
+      expect(
+        (mockParams as any).playerActionHandler.handleBoatAttack,
+      ).toHaveBeenCalledWith(mockPlayer, mockTile, true, 7);
+      expect(mockParams.closeMenu).toHaveBeenCalled();
+
+      // The unarmoured transport offers the same fleets and keeps escort=false.
+      fleetItem(2, "boat_transport").action!(mockParams);
+      expect(
+        (mockParams as any).playerActionHandler.handleBoatAttack,
+      ).toHaveBeenCalledWith(mockPlayer, mockTile, false, 2);
     });
 
     it("describes the transport + warship escort in its tooltip", () => {

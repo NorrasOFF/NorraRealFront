@@ -96,6 +96,8 @@ export class Executor {
           intent.dst,
           intent.troops,
           intent.escort,
+          undefined,
+          intent.fleetId,
         );
       case "allianceRequest":
         return new AllianceRequestExecution(player, intent.recipient);

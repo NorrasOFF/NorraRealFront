@@ -1690,6 +1690,8 @@
   "radial_menu": {
     "boat_escort_description": "Send one armoured boat: it carries your troops and has a warship's hull, so it survives several hits. It is still a normal boat attack, so the defender gets the usual incoming-invasion warning and destination display.",
     "boat_escort_title": "Armoured boat (warship hull)",
+    "boat_fleet_none": "No fleet",
+    "boat_fleet_title": "Fleet {id} ({count} ships)",
     "delete_unit_description": "Click to delete the nearest unit",
     "delete_unit_title": "Delete Unit",
     "disconnect_grid_description": "Click to disconnect or reconnect the nearest rail station",

@@ -653,6 +653,9 @@ export const BoatAttackIntentSchema = z.object({
   troops: zb.float({ min: 0 }),
   dst: zb.uint(),
   escort: z.boolean().optional(),
+  // Optional escort fleet (see CreateFleetExecution). Appended last so the
+  // existing binary field ordinals stay stable.
+  fleetId: zb.uint().optional(),
 });
 
 export const AllianceRequestIntentSchema = z.object({

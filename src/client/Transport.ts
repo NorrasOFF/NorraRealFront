@@ -95,6 +95,8 @@ export class SendBoatAttackIntentEvent implements GameEvent {
     public readonly dst: TileRef,
     public readonly troops: number,
     public readonly escort: boolean = false,
+    /** Optional fleet to accompany the invasion (see boats' fleet submenu). */
+    public readonly fleetId?: number,
   ) {}
 }
 
@@ -667,6 +669,7 @@ export class Transport {
       troops: event.troops,
       dst: event.dst,
       escort: event.escort ? true : undefined,
+      fleetId: event.fleetId,
     });
   }
 

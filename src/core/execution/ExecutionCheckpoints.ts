@@ -340,6 +340,7 @@ export function restoreExecution(
         data.troops,
         data.escort,
         data.stagger,
+        data.fleetId,
       );
       if (!exec.restoreCheckpoint(game, data)) return undefined;
       return exec;

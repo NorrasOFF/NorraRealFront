@@ -11,12 +11,13 @@ import {
   STRUCTURE_BULK_STEPS,
   Structures,
   UnitType,
+  WarShips,
 } from "../../../core/game/Game";
 import { TileRef } from "../../../core/game/GameMap";
 import { Emoji, findClosestBy, flattenedEmojiTable } from "../../../core/Util";
 import { UIState } from "../../UIState";
 import { renderNumber, translateText } from "../../Utils";
-import { GameView, PlayerView } from "../../view";
+import { GameView, PlayerView, UnitView } from "../../view";
 import { BuildItemDisplay, BuildMenu, flattenedBuildTable } from "./BuildMenu";
 import { ChatIntegration } from "./ChatIntegration";
 import { EmojiTable } from "./EmojiTable";
@@ -804,6 +805,94 @@ export const buildMenuElement: MenuElement = {
   },
 };
 
+/** One owned fleet and its ships, as offered in the invasion submenu. */
+export interface OwnedFleet {
+  fleetId: number;
+  ships: UnitView[];
+}
+
+/**
+ * Group the player's warships by fleet id. Ships without a fleet are skipped;
+ * the result is sorted by ascending fleet id so the radial menu order is
+ * deterministic regardless of unit iteration order.
+ */
+export function ownedFleets(player: PlayerView): OwnedFleet[] {
+  const byId = new Map<number, UnitView[]>();
+  for (const ship of player.units(...WarShips.types)) {
+    const fleetId = ship.fleetId();
+    if (fleetId === undefined) continue;
+    const ships = byId.get(fleetId);
+    if (ships === undefined) {
+      byId.set(fleetId, [ship]);
+    } else {
+      ships.push(ship);
+    }
+  }
+  return [...byId.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([fleetId, ships]) => ({ fleetId, ships }));
+}
+
+/**
+ * Fleet-choice step shared by both transport types: first "No fleet", then one
+ * option per owned fleet. The server validates that the chosen fleet can reach
+ * the launch water; an invalid choice degrades to a normal transport.
+ */
+function boatFleetMenuItems(
+  params: MenuElementParams,
+  escort: boolean,
+): MenuElement[] {
+  const noFleet: MenuElement = {
+    id: "boat_fleet_none",
+    name: translateText("radial_menu.boat_fleet_none"),
+    disabled: () => false,
+    icon: boatIcon,
+    color: COLORS.boat,
+    tooltipItems: [
+      {
+        text: translateText("radial_menu.boat_fleet_none"),
+        className: "title",
+      },
+    ],
+    action: (params: MenuElementParams) => {
+      params.playerActionHandler.handleBoatAttack(
+        params.myPlayer,
+        params.tile,
+        escort,
+      );
+      params.closeMenu();
+    },
+  };
+
+  const fleets = ownedFleets(params.myPlayer).map(
+    ({ fleetId, ships }): MenuElement => {
+      const label = translateText("radial_menu.boat_fleet_title", {
+        id: fleetId,
+        count: ships.length,
+      });
+      return {
+        id: `boat_fleet_${fleetId}`,
+        name: label,
+        disabled: () => false,
+        icon: battleshipIcon,
+        color: COLORS.boat,
+        tooltipItems: [{ text: label, className: "title" }],
+        action: (params: MenuElementParams) => {
+          params.playerActionHandler.handleBoatAttack(
+            params.myPlayer,
+            params.tile,
+            escort,
+            fleetId,
+          );
+          params.closeMenu();
+        },
+      };
+    },
+  );
+
+  return [noFleet, ...fleets];
+}
+
 export const boatMenuElement: MenuElement = {
   id: Slot.Boat,
   name: "boat",
@@ -823,14 +912,8 @@ export const boatMenuElement: MenuElement = {
         disabled: () => false,
         icon: boatIcon,
         color: COLORS.boat,
-        action: async (params: MenuElementParams) => {
-          params.playerActionHandler.handleBoatAttack(
-            params.myPlayer,
-            params.tile,
-            false,
-          );
-          params.closeMenu();
-        },
+        subMenu: (params: MenuElementParams) =>
+          boatFleetMenuItems(params, false),
       },
       {
         id: "boat_escort",
@@ -853,14 +936,8 @@ export const boatMenuElement: MenuElement = {
             className: "description",
           },
         ],
-        action: async (params: MenuElementParams) => {
-          params.playerActionHandler.handleBoatAttack(
-            params.myPlayer,
-            params.tile,
-            true,
-          );
-          params.closeMenu();
-        },
+        subMenu: (params: MenuElementParams) =>
+          boatFleetMenuItems(params, true),
       },
     ];
   },
