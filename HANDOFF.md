@@ -1,67 +1,85 @@
-# Handoff — tight/loose fleet formations (2026-12-13)
+# Handoff — warship/trade tuning, fleet cap, Hangar Ship, naval escorts (2026-12-14)
 
 > Future sessions: this file holds the current handoff. Overwrite it rather than
 > appending; keep only the latest handoff. Write one only when the session leaves
 > open items or partially verified work.
 
-Companion notes: `testnotes.md`, last section ("Fleet formations: tight
-(default) and loose").
-
 ## 1. Where things are
 
 - Repo `C:\Users\ai51940\OpenFrontIO`, local branch `defense-post-priority`.
+- Feature tip `b0fd970ed`; the handoff/performance-report commit `c9fb1d82f`
+  plus the final handoff-record commit are directly on top of it (branch HEAD).
 - Push target `origin` = `hexfront-dev/NorraRealFront-Remus-`, branch `main`.
-  `origin/main` = `c7fcbcfa9` (head of this session; local HEAD matches).
-- `H:\Documents\Hexfront-token.txt` authenticates as `hexfront-dev` with push
-  access but no PR API permission. `H:\Documents\norrasoff-token.txt` has the
-  extra PR permission (per the previous handoff). Never commit a token or
-  `auth-data/`.
-- `norrasoff/main` = `3bce42d02` ("Merge pull request #47 from
-  hexfront-dev/main") and is **4 commits behind** `origin/main`:
-  `0729e7c92` (train gold), `99a0e4d8c` + `95ca2e687` (missile-defense ships),
-  and this session's `c7fcbcfa9`.
+  This session **pushed** `d260100ec..c9fb1d82f` (plus the follow-up handoff
+  commit). `origin/main` was `c7fcbcfa9` when the work began.
+- Backup: branch `overnight-backup` points at the complete pre-split snapshot
+  (`3bdcdb26e`, temporary commit). It contains every file including the internal
+  notes; keep it locally until the split commits have been deployed and verified.
+- `NIGHT-SPEC.md` and `NIGHT-PERF-REPORT.md` are internal orchestration notes,
+  not product docs. Do not commit them; delete or ignore them. The public copy
+  of the audit is `docs/OvernightPerfReport.md`.
 - `pr-result.json` is untracked in the repo root; do not commit it.
+- Never commit a token or `auth-data/`.
 
-## 2. What this session added
+## 2. This session's feature commits
 
-Per-fleet formation toggle in the fleet panel (second, attached row under each
-fleet entry): **Tight** (default) = the old rigid 15-tile grid where every ship
-sits exactly on its slot; **Loose** = 45-tile (3x) slots and ships wander up to
-5 tiles around their ordinary slot.
+1. `168a46cf0` — Revert warship shell speed to 3 tiles/tick
+2. `d0adfed8b` — Halve warship shell damage only
+3. `c471ce512` — Make trade ships 50% faster
+4. `3cb869de4` — Raise fleet cap to 30 with priority truncation
+5. `ea89eae13` — Add Hangar Ship with fleet healing
+6. `b0fd970ed` — Let fleets escort naval invasions
 
-- Core: `FleetFormation` type + optional `WarshipState.fleetFormation` /
-  `formationBaseTile`; `assignFleetFormation(..., formation?)`;
-  `fleetFormationStep` shared by the three ship executions;
-  `pickLooseVeerTile`; `SetFleetFormationExecution`.
-- Wire: `set_fleet_formation { fleetId, formation }`, appended last to
-  `IntentSchema`/`Intent` (ordinals unchanged). `CHECKPOINT_VERSION` stays 5
-  (fields ride inside the already-captured `WarshipState`).
-- Client: `SendSetFleetFormationIntentEvent`; `FleetDisplay` reads the mode from
-  the first unit's `warshipState()` and sends the intent on click.
-- Tests: `tests/core/FleetFormationModes.test.ts`; both enum values added to
-  `tests/zbin/wire.test.ts`.
+The last commit adds this handoff and `docs/OvernightPerfReport.md`.
+
+Behaviour summary:
+
+- Warship shells travel 3 tiles/tick again. Only shells fired by a Warship deal
+  50% damage; Defence Post shells keep full damage.
+- Trade ships move 3 tiles every 2 ticks (1.5 tiles/tick), including saved games
+  and client replay.
+- Fleet cap is 30. Oversized selections keep Hangar > SAM > missile > warship,
+  with ascending unit id as the deterministic tie-break, instead of failing.
+- New Hangar Ship: port-built support ship, flat 3,000,000 gold for a new ship
+  or each level, 1000 HP, levels 1-4, no guns. Heals up to `level` friendly ships
+  at 5 HP/tick within docking range. Damaged fleet members are detached lowest HP
+  first, path to the Hangar, rejoin when full, and the remaining fleet re-packs.
+  The Hangar takes the centre formation slot. Hotkey CapsLock+4; nukes moved to
+  CapsLock+5/6/7. Atlas column 14, sprite and HUD icon included.
+- Both naval-invasion transport types now offer a fleet submenu ("No fleet" or an
+  owned fleet). The escort re-forms tight around the transport every move until
+  the transport lands or dies, then stays put. Foreign, unknown, or wrong-water
+  fleets are ignored and the invasion proceeds normally.
 
 ## 3. Verification
 
-- `npx tsc --noEmit`, `npm run lint`, Prettier clean.
-- `tests/core` + `tests/zbin` + `tests/economy` + `tests/Warship.test.ts`: 676
-  passed, only the documented pre-existing `SAMLauncherExecution` dynamic-range
-  failure. `GameServerWire` still fails its documented pre-existing golden.
-- `node e2e/run.mjs --map Benelux --bots 10` → SMOKE OK.
-- Browser (headless Chrome): built a Port + 3 warships, Shift+drag box-select +
-  Enter created fleet 1, panel showed `Formation Tight`; clicking flipped it to
-  `Loose` (amber) with every unit's `fleetFormation` = `"loose"`, then back to
-  tight. Screenshots `e2e/artifacts/fleet-tight.png` / `fleet-loose.png`.
-- Not visually inspected: a loose fleet wandering over a long period (the veer
-  bounds and checkpoint determinism are covered by unit tests only).
+- `npx tsc --noEmit` — clean.
+- `npm run lint` — clean (oxlint + eslint).
+- `npx vitest run tests/core --run` — 504 passed, 1 accepted failure:
+  `SAMLauncherExecution` dynamic-range (pre-existing environment-only).
+- `npx vitest run tests/zbin tests/client/graphics/RadialMenuElements.test.ts tests/client/controllers --run`
+  — 235 passed.
+- `npx vitest run tests/Warship.test.ts tests/Attack.test.ts tests/ShellRandom.test.ts --run`
+  — 69 passed.
+- Focused feature tests cover shell speed 3, warship damage vs defence post,
+  trade 3 steps/2 ticks and motion-plan replay, 31→30 fleet truncation and
+  priority, Hangar heal/level/centre/checkpoint, and escort follow/validation.
+- Known accepted environment-only / pre-existing failures, not caused by these
+  changes: `SAMLauncherExecution` dynamic range, `InputHandler`/`UserSettings`
+  localStorage, `LiveTradeRevenue`, `DeleteUnitExecution`, and the documented
+  three server golden failures.
 
 ## 4. Open items
 
-- **Deploy**: fast-forward/merge `hexfront-dev/NorraRealFront-Remus-:main`
-  (`c7fcbcfa9`) into `NorrasOFF/NorraRealFront:main` (`3bce42d02`) and deploy.
-  Live is missing this feature and the three commits before it.
-- Optional: watch a loose fleet in a live/longer e2e run and tune
-  `LOOSE_VEER_RADIUS` (5) / `LOOSE_VEER_CHANCE` (1-in-60 per move tick) if the
-  wander looks too busy or too subtle.
-- Older open items from the previous handoff (club-membership gate, map
+- **Deploy**: merge/fast-forward `hexfront-dev/NorraRealFront-Remus-:main` into
+  `NorrasOFF/NorraRealFront:main` and deploy. Nothing from this session is live.
+- **Visual review**: check the Hangar HUD/build-menu icon and the escort fleet
+  following a transport in a live or long e2e game. Logic and rendering plumbing
+  are covered by tests, but the final art placement has not been eyeballed.
+- **Fly.io**: follow `docs/OvernightPerfReport.md`. The server relays and stores
+  turns rather than simulating, so late-game lag is a client/core problem, not a
+  CPU-upgrade problem. Raise RAM to 2 GB as the practical minimum (512 MB is
+  risky for checkpoint decode and multiple lobbies); keep `NUM_WORKERS=1` on
+  2 GB and prefer vertical scaling.
+- Older open items from previous handoffs (club-membership gate, map
   author/description metadata) are unchanged.

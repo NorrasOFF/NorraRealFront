@@ -19,6 +19,16 @@ import { tradeShipStagger } from "../pathfinding/PathfinderStagger";
 import { PathStatus } from "../pathfinding/types";
 import { findClosestBy } from "../Util";
 
+/**
+ * Trade ships move 1.5 tiles per tick. The accumulator below adds 3 steps
+ * every tick and consumes them in units of 2 ticks, so the movement pattern is
+ * exactly 3 steps per 2 ticks while staying integer and deterministic.
+ */
+const TRADE_SHIP_STEPS_PER_CYCLE = 3;
+const TRADE_SHIP_TICKS_PER_CYCLE = 2;
+export const TRADE_SHIP_TILES_PER_TICK =
+  TRADE_SHIP_STEPS_PER_CYCLE / TRADE_SHIP_TICKS_PER_CYCLE;
+
 export interface TradeShipExecutionCheckpoint {
   origOwnerId: PlayerID;
   srcPortId: number;
@@ -47,6 +57,12 @@ export interface TradeShipExecutionCheckpoint {
    * the process-global counter (which would depend on restore ordering).
    */
   stagger: number;
+  /**
+   * Remainder of the fractional-speed accumulator, in 1/ticks-per-cycle units.
+   * Optional so checkpoints written before fractional trade-ship speed restore
+   * with a settled (zero) accumulator.
+   */
+  speedAccumulator?: number;
 }
 
 /** Identity of the source port, usable after the port unit is destroyed. */
@@ -72,6 +88,8 @@ export class TradeShipExecution implements Execution {
   private srcPortOwner: Player;
   private srcPortTile: TileRef;
   private stagger: number;
+  /** Integer remainder for the 3-steps-per-2-ticks trade-ship speed. */
+  private speedAccumulator = 0;
 
   /**
    * The source port is used for its owner and tile. While the unit exists the
@@ -137,6 +155,7 @@ export class TradeShipExecution implements Execution {
         active: this.active,
         pathFinder: this.initialized ? this.pathFinder.snapshot() : null,
         stagger: this.stagger,
+        speedAccumulator: this.speedAccumulator,
       } satisfies TradeShipExecutionCheckpoint,
     };
   }
@@ -155,6 +174,7 @@ export class TradeShipExecution implements Execution {
     this.motionPlanId = data.motionPlanId;
     this.motionPlanDst = data.motionPlanDst;
     this.stagger = data.stagger ?? data.pathFinder?.stagger ?? 0;
+    this.speedAccumulator = data.speedAccumulator ?? 0;
     if (data.tradeShipId === null) {
       this.tradeShip = undefined;
     } else {
@@ -271,42 +291,59 @@ export class TradeShipExecution implements Execution {
     }
 
     const dst = this._dstPort.tile();
-    const result = this.pathFinder.next(curTile, dst);
 
-    switch (result.status) {
-      case PathStatus.NEXT:
-        if (dst !== this.motionPlanDst) {
-          this.motionPlanId++;
-          const from = result.node;
-          const path = this.pathFinder.pathForTraversal(from, dst);
+    // Convert the tick into whole steps with the 3-per-2-ticks accumulator.
+    this.speedAccumulator += TRADE_SHIP_STEPS_PER_CYCLE;
+    const steps = Math.floor(
+      this.speedAccumulator / TRADE_SHIP_TICKS_PER_CYCLE,
+    );
+    this.speedAccumulator -= steps * TRADE_SHIP_TICKS_PER_CYCLE;
 
-          this.mg.recordMotionPlan({
-            kind: "grid",
-            unitId: this.tradeShip.id(),
-            planId: this.motionPlanId,
-            startTick: ticks + 1,
-            ticksPerStep: 1,
-            path,
-          });
-          this.motionPlanDst = dst;
-        }
-        // Update safeFromPirates status
-        if (this.mg.isWater(result.node) && this.mg.isShoreline(result.node)) {
-          this.tradeShip.setSafeFromPirates();
-        }
-        this.tradeShip.move(result.node);
-        this.tilesTraveled++;
-        break;
-      case PathStatus.COMPLETE:
-        this.complete();
-        return;
-      case PathStatus.NOT_FOUND:
-        console.warn("captured trade ship cannot find route");
-        if (this.tradeShip.isActive()) {
-          this.tradeShip.delete(false);
-        }
-        this.active = false;
-        return;
+    for (let step = 0; step < steps; step++) {
+      const from = this.tradeShip.tile();
+      const result = this.pathFinder.next(from, dst);
+
+      switch (result.status) {
+        case PathStatus.NEXT:
+          if (dst !== this.motionPlanDst) {
+            this.motionPlanId++;
+            // Start the replayed path at the tile before this tick's first
+            // step, so the fixed-point speed maps elapsed ticks straight to
+            // path indices. Legacy integer-ticksPerStep plans stay readable.
+            const path = this.pathFinder.pathForTraversal(from, dst);
+
+            this.mg.recordMotionPlan({
+              kind: "grid",
+              unitId: this.tradeShip.id(),
+              planId: this.motionPlanId,
+              startTick: ticks,
+              ticksPerStep: 1,
+              speed: TRADE_SHIP_TILES_PER_TICK,
+              path,
+            });
+            this.motionPlanDst = dst;
+          }
+          // Update safeFromPirates status
+          if (
+            this.mg.isWater(result.node) &&
+            this.mg.isShoreline(result.node)
+          ) {
+            this.tradeShip.setSafeFromPirates();
+          }
+          this.tradeShip.move(result.node);
+          this.tilesTraveled++;
+          break;
+        case PathStatus.COMPLETE:
+          this.complete();
+          return;
+        case PathStatus.NOT_FOUND:
+          console.warn("captured trade ship cannot find route");
+          if (this.tradeShip.isActive()) {
+            this.tradeShip.delete(false);
+          }
+          this.active = false;
+          return;
+      }
     }
   }
 

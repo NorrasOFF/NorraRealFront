@@ -10,6 +10,7 @@ const samMissileSprite = assetUrl("sprites/samMissile.png");
 const tradeShipSprite = assetUrl("sprites/tradeship.png");
 const missileShipSprite = assetUrl("sprites/missileship.png");
 const missileDefenseShipSprite = assetUrl("sprites/missiledefenseship.png");
+const hangarShipSprite = assetUrl("sprites/hangarship.png");
 const trainCarriageSprite = assetUrl("sprites/trainCarriage.png");
 const trainLoadedCarriageSprite = assetUrl("sprites/trainCarriageLoaded.png");
 const trainEngineSprite = assetUrl("sprites/trainEngine.png");
@@ -30,6 +31,7 @@ const SPRITE_CONFIG: Partial<Record<UnitType | TrainTypeSprite, string>> = {
   [UnitType.Warship]: warshipSprite,
   [UnitType.MissileShip]: missileShipSprite,
   [UnitType.MissileDefenseShip]: missileDefenseShipSprite,
+  [UnitType.HangarShip]: hangarShipSprite,
   [UnitType.SAMMissile]: samMissileSprite,
   [UnitType.AtomBomb]: atomBombSprite,
   [UnitType.HydrogenBomb]: hydrogenBombSprite,

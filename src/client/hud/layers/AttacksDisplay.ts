@@ -8,6 +8,7 @@ import {
   GameUpdateType,
   UnitIncomingUpdate,
 } from "../../../core/game/GameUpdates";
+import { GRID_SPEED_SCALE } from "../../../core/game/MotionPlans";
 import { Controller } from "../../Controller";
 import { themeProvider } from "../../theme/ThemeProvider";
 import {
@@ -356,7 +357,10 @@ export class AttacksDisplay extends LitElement implements Controller {
     if (!plan) return "";
 
     const planSteps = plan.path.length;
-    const planTicks = planSteps * plan.ticksPerStep;
+    const planTicks =
+      plan.speedScaled !== undefined
+        ? Math.ceil((planSteps * GRID_SPEED_SCALE) / plan.speedScaled)
+        : planSteps * plan.ticksPerStep;
     const planEndTick = plan.startTick + planTicks;
 
     const remainingTicks = planEndTick - this.game.ticks();

@@ -29,6 +29,7 @@ import { GameView } from "../../view";
 const warshipIcon = assetUrl("images/BattleshipIconWhite.svg");
 const missileCarrierIcon = assetUrl("images/MissileCarrierIconWhite.svg");
 const aacCarrierIcon = assetUrl("images/AACCarrierIconWhite.svg");
+const hangarShipIcon = assetUrl("images/HangarShipIconWhite.svg");
 const cityIcon = assetUrl("images/CityIconWhite.svg");
 const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
 const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");
@@ -92,6 +93,13 @@ export const buildTable: BuildItemDisplay[][] = [
       icon: aacCarrierIcon,
       description: "Anti Air Missile Carrier — intercepts nukes",
       key: "unit_type.missile_defense_ship",
+      countable: true,
+    },
+    {
+      unitType: UnitType.HangarShip,
+      icon: hangarShipIcon,
+      description: "build_menu.desc.hangar_ship",
+      key: "unit_type.hangar_ship",
       countable: true,
     },
     {

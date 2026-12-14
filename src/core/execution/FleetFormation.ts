@@ -18,8 +18,50 @@ export function formationSpacing(formation: FleetFormation): number {
   return formation === "loose" ? LOOSE_FORMATION_SPACING : FORMATION_SPACING;
 }
 
-function isCoreShip(type: UnitType): boolean {
-  return type === UnitType.MissileShip || type === UnitType.MissileDefenseShip;
+/**
+ * Priority of a ship inside a fleet; lower number = higher priority:
+ *   0 Hangar (support ship)
+ *   1 MissileDefenseShip (SAM)
+ *   2 MissileShip
+ *   3 Warship
+ *
+ * The same ordering is used for formation slots (highest priority nearest the
+ * centre) and for trimming an over-sized fleet selection.
+ */
+export function fleetShipPriority(type: UnitType): number {
+  if (type === UnitType.HangarShip) return 0;
+  if (type === UnitType.MissileDefenseShip) return 1;
+  if (type === UnitType.MissileShip) return 2;
+  return 3;
+}
+
+/**
+ * Fleet members that are not currently detached to heal at a Hangar. A ship
+ * with `healingHangarId` set has left its formation slot and must not be
+ * re-slotted until it has finished repairing.
+ */
+export function nonHealingFleetShips(ships: Unit[]): Unit[] {
+  return ships.filter(
+    (ship) => ship.warshipState().healingHangarId === undefined,
+  );
+}
+
+/**
+ * Trim a fleet selection to at most `max` ships. The highest-priority ship
+ * types are kept first (Hangar > SAM > missile > warship); ties within one
+ * priority are broken by ascending unit id, so the result is deterministic
+ * regardless of the order ids arrived in. A selection at or under the cap is
+ * returned unchanged.
+ */
+export function selectFleetMembers(ships: Unit[], max: number): Unit[] {
+  if (ships.length <= max) return ships;
+  return [...ships]
+    .sort(
+      (a, b) =>
+        fleetShipPriority(a.type()) - fleetShipPriority(b.type()) ||
+        a.id() - b.id(),
+    )
+    .slice(0, max);
 }
 
 /**
@@ -143,6 +185,19 @@ export function shipRandomSeed(tick: number, bulkSpawnIndex?: number): number {
 }
 
 /**
+ * Whether a ship is currently healing at a Hangar. Such a ship has left its
+ * formation and must not be pulled back into one (including by an escorting
+ * transport) until healing finishes.
+ *
+ * Read structurally so this compiles whether or not the parallel Hangar change
+ * has added `healingHangarId` to `WarshipState` yet.
+ */
+export function isShipHealingAtHangar(ship: Unit): boolean {
+  const state = ship.warshipState() as { healingHangarId?: number };
+  return state.healingHangarId !== undefined;
+}
+
+/**
  * The formation mode shared by a group of ships. Ships that are not in a fleet
  * have no mode; a mixed selection falls back to `tight` (the rigid, historical
  * behavior).
@@ -254,22 +309,25 @@ export function assignFleetFormation(
   anchor: TileRef,
   formation?: FleetFormation,
 ): void {
-  if (ships.length === 0) return;
+  // Ships detached to a Hangar keep their own movement/patrol tile until they
+  // are fully repaired; they must not be pulled back into a formation slot.
+  const members = nonHealingFleetShips(ships);
+  if (members.length === 0) return;
 
-  const mode = formation ?? fleetFormationOf(ships);
+  const mode = formation ?? fleetFormationOf(members);
   const spacing = formationSpacing(mode);
 
-  // Core ships (missile / missile-defense) take the innermost slots.
-  const ordered = [...ships].sort((a, b) => {
-    const aCore = isCoreShip(a.type());
-    const bCore = isCoreShip(b.type());
-    if (aCore === bCore) return 0;
-    return aCore ? -1 : 1;
-  });
+  // Highest-priority ships (Hangar > SAM > missile > warship) take the
+  // innermost slots; ties are ordered by ascending id for determinism.
+  const ordered = [...members].sort(
+    (a, b) =>
+      fleetShipPriority(a.type()) - fleetShipPriority(b.type()) ||
+      a.id() - b.id(),
+  );
 
   // Generate a square grid and sort by distance from center so the
   // innermost slots are assigned first.
-  const gridSize = Math.ceil(Math.sqrt(ships.length));
+  const gridSize = Math.ceil(Math.sqrt(members.length));
   const half = Math.floor(gridSize / 2);
   const offsets: { dx: number; dy: number }[] = [];
   for (let i = 0; i < gridSize * gridSize; i++) {
@@ -284,7 +342,7 @@ export function assignFleetFormation(
     (a, b) => a.dx * a.dx + a.dy * a.dy - (b.dx * b.dx + b.dy * b.dy),
   );
 
-  const fleetMoveRate = computeFleetMoveRate(ships);
+  const fleetMoveRate = computeFleetMoveRate(members);
   const usedTiles = new Set<TileRef>();
   const anchorX = mg.x(anchor);
   const anchorY = mg.y(anchor);

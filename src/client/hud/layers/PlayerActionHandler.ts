@@ -38,12 +38,14 @@ export class PlayerActionHandler {
     player: PlayerView,
     targetTile: TileRef,
     escort: boolean = false,
+    fleetId?: number,
   ) {
     this.eventBus.emit(
       new SendBoatAttackIntentEvent(
         targetTile,
         this.uiState.attackRatio * player.troops(),
         escort,
+        fleetId,
       ),
     );
   }

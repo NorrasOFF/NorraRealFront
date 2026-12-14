@@ -1,5 +1,15 @@
-import { Execution, Game, MAX_FLEET_SIZE, Player, WarShips } from "../game/Game";
-import { assignFleetFormation, computeFleetCentroid } from "./FleetFormation";
+import {
+  Execution,
+  Game,
+  MAX_FLEET_SIZE,
+  Player,
+  WarShips,
+} from "../game/Game";
+import {
+  assignFleetFormation,
+  computeFleetCentroid,
+  selectFleetMembers,
+} from "./FleetFormation";
 
 export class CreateFleetExecution implements Execution {
   private active = true;
@@ -10,7 +20,7 @@ export class CreateFleetExecution implements Execution {
   ) {}
 
   init(mg: Game): void {
-    const fleetUnits = this.unitIds
+    const candidates = [...new Set(this.unitIds)]
       .map((id) => mg.unit(id))
       .filter(
         (u): u is NonNullable<typeof u> =>
@@ -20,15 +30,14 @@ export class CreateFleetExecution implements Execution {
           u.isActive(),
       );
 
-    if (fleetUnits.length === 0) {
+    if (candidates.length === 0) {
       this.active = false;
       return;
     }
 
-    if (fleetUnits.length > MAX_FLEET_SIZE) {
-      this.active = false;
-      return;
-    }
+    // A selection may be larger than the cap: keep the highest-priority ships
+    // (Hangar > SAM > missile > warship, then ascending id) and drop the rest.
+    const fleetUnits = selectFleetMembers(candidates, MAX_FLEET_SIZE);
 
     const fleetId = mg.nextFleetId();
     for (const unit of fleetUnits) {

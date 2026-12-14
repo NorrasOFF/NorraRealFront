@@ -128,8 +128,9 @@ describe("Shell Random Damage", () => {
     expect(uniqueDamages.size).toBeGreaterThan(1);
 
     const baseDamage = game.config().unitInfo(UnitType.Shell).damage ?? 250;
-    const minExpectedDamage = Math.round((baseDamage / 250) * 200);
-    const maxExpectedDamage = Math.round((baseDamage / 250) * 300);
+    // Warship-fired shells deal 50% of the rolled shell damage.
+    const minExpectedDamage = Math.round(((baseDamage / 250) * 200) / 2);
+    const maxExpectedDamage = Math.round(((baseDamage / 250) * 300) / 2);
 
     damages.forEach((damage) => {
       expect(damage).toBeGreaterThanOrEqual(minExpectedDamage);

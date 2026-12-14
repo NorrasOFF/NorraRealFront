@@ -13,7 +13,7 @@
  *   Ground/sea (boats, trains) → rendered below structures
  *   Missiles (nukes, shells, SAM, MIRV warheads) → rendered above structures
  *
- * Atlas layout (14 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
+ * Atlas layout (15 columns × 13px cells, pre-built by generate-sprite-atlases.mjs):
  *   Col 0: Transport (5×5)
  *   Col 1: Trade Ship (5×5)
  *   Col 2: Warship (11×11)
@@ -28,6 +28,7 @@
  *   Col 11: Train Carriage Loaded (5×5)
  *   Col 12: Missile Ship (11×11)
  *   Col 13: Missile Defense Ship (11×11)
+ *   Col 14: Hangar Ship (11×11)
  *
  * Data flow:
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU
@@ -41,6 +42,7 @@ import {
   SMOOTHED_NUKE_TYPES,
   TrainType,
   UT_ATOM_BOMB,
+  UT_HANGAR,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
@@ -91,6 +93,7 @@ const UNIT_ORDER = [
   "TrainCarriageLoaded",
   UT_MISSILE_SHIP,
   UT_MISSILE_DEFENSE_SHIP,
+  UT_HANGAR,
 ] as const;
 
 const ATLAS_COLS = UNIT_ORDER.length;
@@ -103,6 +106,7 @@ const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
 /** Missile-family columns: they use the same hull cosmetic as the warship. */
 const MISSILE_SHIP_COL = UNIT_ORDER.indexOf(UT_MISSILE_SHIP);
 const MISSILE_DEFENSE_SHIP_COL = UNIT_ORDER.indexOf(UT_MISSILE_DEFENSE_SHIP);
+const HANGAR_COL = UNIT_ORDER.indexOf(UT_HANGAR);
 
 /** First atlas column of the train sprites (engine, carriage, loaded
  *  carriage are contiguous) — gates the train cosmetic effect. */
@@ -312,6 +316,7 @@ export class UnitPass {
         WARSHIP_COL,
         MISSILE_SHIP_COL,
         MISSILE_DEFENSE_SHIP_COL,
+        HANGAR_COL,
         WARSHIP_EFFECT_ROW_BASE: WARSHIP_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         TRAIN_FIRST_COL,
         TRAIN_LAST_COL,

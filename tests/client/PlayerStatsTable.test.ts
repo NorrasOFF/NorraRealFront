@@ -41,6 +41,9 @@ const stats: PlayerStats = {
     fact: [141n, 142n, 143n, 144n],
     railc: [161n, 162n, 163n, 164n],
     wshp: [151n, 152n, 153n, 154n],
+    mshp: [155n, 156n, 157n, 158n],
+    mdsh: [165n, 166n, 167n, 168n],
+    hngr: [171n, 172n, 173n, 174n],
   },
 };
 
@@ -173,11 +176,28 @@ describe("PlayerStatsTable", () => {
     expect(buildings?.querySelectorAll("tbody tr")).toHaveLength(8);
     expect(buildings?.textContent).not.toContain("unit_type.warship");
 
-    expect(columnsOf(table, "player_stats_table.warship_stats")).toEqual({
+    expect(
+      columnsOf(table, "player_stats_table.warship_stats", "unit_type.warship"),
+    ).toEqual({
+      "player_stats_table.ship_type": "unit_type.warship",
       "player_stats_table.built": "151",
       "player_stats_table.destroyed": "152",
       "player_stats_table.captured": "153",
       "player_stats_table.lost": "154",
+    });
+
+    expect(
+      columnsOf(
+        table,
+        "player_stats_table.warship_stats",
+        "unit_type.hangar_ship",
+      ),
+    ).toEqual({
+      "player_stats_table.ship_type": "unit_type.hangar_ship",
+      "player_stats_table.built": "171",
+      "player_stats_table.destroyed": "172",
+      "player_stats_table.captured": "173",
+      "player_stats_table.lost": "174",
     });
   });
 

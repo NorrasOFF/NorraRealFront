@@ -174,12 +174,15 @@ describe("InputHandler AutoUpgrade", () => {
         UnitType.MissileDefenseShip,
       );
       expect(inputHandler["resolveBuildKeybind"]("Digit4", false, true)).toBe(
-        UnitType.AtomBomb,
+        UnitType.HangarShip,
       );
       expect(inputHandler["resolveBuildKeybind"]("Digit5", false, true)).toBe(
-        UnitType.HydrogenBomb,
+        UnitType.AtomBomb,
       );
       expect(inputHandler["resolveBuildKeybind"]("Digit6", false, true)).toBe(
+        UnitType.HydrogenBomb,
+      );
+      expect(inputHandler["resolveBuildKeybind"]("Digit7", false, true)).toBe(
         UnitType.MIRV,
       );
     });
@@ -856,10 +859,10 @@ describe("InputHandler AutoUpgrade", () => {
       expect(inputHandler["uiState"].ghostStructure).toBe(UnitType.Warship);
     });
 
-    test("Caps Lock + Numpad6 sets the second-row MIRV shortcut", () => {
+    test("Caps Lock + Numpad7 sets the second-row MIRV shortcut", () => {
       const event = new KeyboardEvent("keyup", {
-        code: "Numpad6",
-        key: "6",
+        code: "Numpad7",
+        key: "7",
       });
       Object.defineProperty(event, "getModifierState", {
         value: (modifier: string) => modifier === "CapsLock",

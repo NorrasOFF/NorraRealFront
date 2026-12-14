@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g fill="#fff">
+    <!-- Two masts with crossbars, behind the hull/deck. -->
+    <rect x="33" y="28" width="3" height="24" />
+    <rect x="24" y="33" width="21" height="3" />
+    <rect x="69" y="22" width="3" height="30" />
+    <rect x="59" y="28" width="23" height="3" />
+
+    <!-- Long side-profile hull with a raked bow and squared stern. -->
+    <path d="M8 68 H92 L85 79 Q82 84 74 84 H22 Q14 84 11 78 Z" />
+
+    <!-- Hangar deck; the plus is cut out of the deck as its deck marking. -->
+    <path
+      fill-rule="evenodd"
+      d="M26 50 H80 V68 H26 Z M46 55 H51 V51 H55 V55 H60 V58 H55 V62 H51 V58 H46 Z"
+    />
+
+    <!-- Funnel / crane housing on the deck. -->
+    <rect x="60" y="44" width="8" height="6" />
+  </g>
+</svg>

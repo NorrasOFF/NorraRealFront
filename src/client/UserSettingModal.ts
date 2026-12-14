@@ -547,6 +547,16 @@ export class UserSettingModal extends BaseModal {
       ></setting-keybind>
 
       <setting-keybind
+        action="BuildHangar"
+        label=${translateText("user_setting.build_hangar")}
+        description=${translateText("user_setting.build_hangar_desc")}
+        defaultKey=${this.defaultKeybinds.BuildHangar}
+        .value=${this.getKeyValue("BuildHangar")}
+        .display=${this.getKeyChar("BuildHangar")}
+        @change=${this.handleKeybindChange}
+      ></setting-keybind>
+
+      <setting-keybind
         action="buildAtomBomb"
         label=${translateText("user_setting.build_atom_bomb")}
         description=${translateText("user_setting.build_atom_bomb_desc")}

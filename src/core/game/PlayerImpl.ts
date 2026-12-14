@@ -1756,6 +1756,12 @@ export class PlayerImpl implements Player {
     if (unit.owner() !== this) {
       return false;
     }
+    // Unit types with a per-unit level cap (e.g. Hangar Ship 1-4) stop
+    // upgrading as soon as they reach it.
+    const maxLevel = this.mg.unitInfo(unit.type()).maxLevel;
+    if (maxLevel !== undefined && unit.level() >= maxLevel) {
+      return false;
+    }
     // Railroad Centers are capped in aggregate, not per building: a player may
     // hold at most `railroadCenterMaxTotalLevels()` summed center levels, so no
     // single center can be upgraded once the player is at the cap.
@@ -1907,6 +1913,7 @@ export class PlayerImpl implements Player {
       case UnitType.Warship:
       case UnitType.MissileShip:
       case UnitType.MissileDefenseShip:
+      case UnitType.HangarShip:
         return this.warshipSpawn(targetTile);
       case UnitType.Shell:
       case UnitType.SAMMissile:

@@ -281,9 +281,9 @@ const BUILD_KEY_ROW_PAIRS: ReadonlyArray<
   [UnitType.City, UnitType.Warship],
   [UnitType.Factory, UnitType.MissileShip],
   [UnitType.Port, UnitType.MissileDefenseShip],
-  [UnitType.DefensePost, UnitType.AtomBomb],
-  [UnitType.MissileSilo, UnitType.HydrogenBomb],
-  [UnitType.SAMLauncher, UnitType.MIRV],
+  [UnitType.DefensePost, UnitType.HangarShip],
+  [UnitType.MissileSilo, UnitType.AtomBomb],
+  [UnitType.SAMLauncher, UnitType.HydrogenBomb],
 ];
 
 /**
@@ -1500,6 +1500,7 @@ export class InputHandler {
       { key: "buildWarship", type: UnitType.Warship },
       { key: "BuildMissileCarrier", type: UnitType.MissileShip },
       { key: "BuildAACarrier", type: UnitType.MissileDefenseShip },
+      { key: "BuildHangar", type: UnitType.HangarShip },
       { key: "buildMIRV", type: UnitType.MIRV },
     ];
     for (const { key, type } of buildKeybinds) {

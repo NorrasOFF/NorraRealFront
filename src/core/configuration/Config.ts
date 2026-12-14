@@ -714,6 +714,16 @@ export class Config {
           upgradable: true,
         };
         break;
+      case UnitType.HangarShip:
+        info = {
+          // Flat price for a new support ship and for every level.
+          cost: this.costWrapper(() => 3_000_000, UnitType.HangarShip),
+          maxHealth: 1000,
+          constructionDuration: this.instantBuild() ? 0 : 10 * 10,
+          upgradable: true,
+          maxLevel: 4,
+        };
+        break;
       case UnitType.RailroadCenter:
         info = {
           cost: this.costWrapper(
@@ -1043,7 +1053,7 @@ export class Config {
   }
 
   warshipShellSpeed(): number {
-    return 2; // tiles per tick
+    return 3; // tiles per tick
   }
 
   radiusPortSpawn() {
@@ -1283,6 +1293,11 @@ export class Config {
   }
 
   warshipDockingRange(): number {
+    return 5;
+  }
+
+  /** HP per tick healed by a Hangar Ship to each ship in range. */
+  hangarShipHealPerTick(): number {
     return 5;
   }
 

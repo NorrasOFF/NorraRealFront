@@ -30,6 +30,11 @@ export interface ShellExecutionCheckpoint {
    * this keeps the damage roll exact. Optional for pre-existing checkpoints.
    */
   ownerVeterancy?: number;
+  /**
+   * Percentage of the rolled shell damage this execution deals (100 = full).
+   * Optional so checkpoints written before it restore at 100.
+   */
+  damagePercent?: number;
   random: PseudoRandomState;
   pathFinder: PathFinderStepperSnapshot<TileRef>;
 }
@@ -45,6 +50,8 @@ export class ShellExecution implements Execution {
   private ownerVeterancy = 0;
   /** Id of the firing unit, retained even after the unit is destroyed. */
   private ownerUnitId: number;
+  /** Percentage of the rolled shell damage this shell deals. */
+  private damagePercent: number;
 
   constructor(
     private spawn: TileRef,
@@ -52,9 +59,11 @@ export class ShellExecution implements Execution {
     private ownerUnit: Unit | undefined,
     private target: Unit,
     ownerUnitId?: number,
+    damagePercent = 100,
   ) {
     this.ownerUnitId = ownerUnit?.id() ?? ownerUnitId ?? -1;
     this.ownerVeterancy = ownerUnit?.veterancy() ?? 0;
+    this.damagePercent = damagePercent;
   }
 
   /** B2: capture the shell's in-flight route, PRNG and lifetime state. */
@@ -70,6 +79,7 @@ export class ShellExecution implements Execution {
         shellId: this.shell?.id() ?? null,
         destroyAtTick: this.destroyAtTick,
         ownerVeterancy: this.currentOwnerVeterancy(),
+        damagePercent: this.damagePercent,
         random: this.random.state(),
         pathFinder: this.pathFinder.snapshot(),
       } satisfies ShellExecutionCheckpoint,
@@ -92,6 +102,7 @@ export class ShellExecution implements Execution {
     this._owner = game.player(data.ownerId);
     this.ownerUnit = ownerUnit;
     this.ownerVeterancy = data.ownerVeterancy ?? ownerUnit?.veterancy() ?? 0;
+    this.damagePercent = data.damagePercent ?? 100;
     this.target = target;
     this.shell = shell;
     this.destroyAtTick = data.destroyAtTick;
@@ -182,7 +193,10 @@ export class ShellExecution implements Execution {
       );
     }
 
-    return Math.round((baseDamage / 250) * damageMultiplier);
+    const fullDamage = Math.round((baseDamage / 250) * damageMultiplier);
+    // Integer percentage scaling keeps the roll deterministic. 100 is a no-op.
+    if (this.damagePercent === 100) return fullDamage;
+    return Math.round((fullDamage * this.damagePercent) / 100);
   }
 
   public getEffectOnTargetForTesting(): number {
