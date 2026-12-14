@@ -7,8 +7,32 @@
  */
 
 import type { GhostPreviewData } from "../../types";
-import { UT_MIRV, UT_WARSHIP } from "../../types";
+import {
+  UT_HANGAR,
+  UT_MIRV,
+  UT_MISSILE_DEFENSE_SHIP,
+  UT_MISSILE_SHIP,
+  UT_WARSHIP,
+} from "../../types";
 import { createProgram } from "../utils/GlUtils";
+
+/**
+ * Ghost types that get the red crosshair placement marker. Every ship built
+ * from the build menu uses the same warship-family crosshair, plus MIRV (which
+ * keeps its existing marker).
+ */
+const CROSSHAIR_GHOST_TYPES: ReadonlySet<string> = new Set([
+  UT_WARSHIP,
+  UT_MISSILE_SHIP,
+  UT_MISSILE_DEFENSE_SHIP,
+  UT_HANGAR,
+  UT_MIRV,
+]);
+
+/** Whether a build ghost should render the red crosshair. Exported for tests. */
+export function showsCrosshairForGhost(ghostType: string): boolean {
+  return CROSSHAIR_GHOST_TYPES.has(ghostType);
+}
 
 import fragSrc from "../shaders/crosshair/crosshair.frag.glsl?raw";
 import vertSrc from "../shaders/crosshair/crosshair.vert.glsl?raw";
@@ -98,7 +122,7 @@ export class CrosshairPass {
   }
 
   updateGhostPreview(data: GhostPreviewData | null): void {
-    if (data && (data.ghostType === UT_WARSHIP || data.ghostType === UT_MIRV)) {
+    if (data && showsCrosshairForGhost(data.ghostType)) {
       this.active = true;
       this.centerX = data.tileX;
       this.centerY = data.tileY;
