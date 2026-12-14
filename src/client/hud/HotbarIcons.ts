@@ -5,6 +5,7 @@ export const missileCarrierIcon = assetUrl(
   "images/MissileCarrierIconWhite.svg",
 );
 export const aacCarrierIcon = assetUrl("images/AACCarrierIconWhite.svg");
+export const hangarShipIcon = assetUrl("images/HangarShipIconWhite.svg");
 export const cityIcon = assetUrl("images/CityIconWhite.svg");
 export const factoryIcon = assetUrl("images/FactoryIconWhite.svg");
 export const goldCoinIcon = assetUrl("images/GoldCoinIcon.svg");

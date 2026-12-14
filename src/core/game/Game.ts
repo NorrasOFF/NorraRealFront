@@ -59,6 +59,12 @@ export type WarshipState = {
    * veer around this tile; `patrolTile` is their current wander point.
    */
   formationBaseTile?: TileRef;
+  /**
+   * Id of the Hangar Ship this ship is currently healing at. Set while the ship
+   * has left its formation to repair and cleared when it returns. Absent on all
+   * other ships, so old checkpoints restore unchanged.
+   */
+  healingHangarId?: number;
 };
 
 export type TransportShipState = {
@@ -202,6 +208,11 @@ export interface UnitInfo {
   damage?: number;
   constructionDuration?: number;
   upgradable?: boolean;
+  /**
+   * Highest level an upgradable unit may reach. Absent means no per-unit cap
+   * (the aggregate/cost logic is the only limit).
+   */
+  maxLevel?: number;
 }
 
 function unitTypeGroup<T extends readonly UnitType[]>(types: T) {
@@ -236,6 +247,9 @@ export enum UnitType {
   // A buildable structure that boosts the speed of trains running on the
   // railroads between two stops of the nation that owns it.
   RailroadCenter = "Railroad Center",
+  // Support ship built from a Port: heals nearby friendly ships. Appended last
+  // so existing UnitType wire ordinals stay unchanged.
+  HangarShip = "Hangar Ship",
 }
 
 export enum TrainType {
@@ -258,12 +272,14 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.Warship,
   UnitType.MissileShip,
   UnitType.MissileDefenseShip,
+  UnitType.HangarShip,
 ] as const);
 
 export const WarShips = unitTypeGroup([
   UnitType.Warship,
   UnitType.MissileShip,
   UnitType.MissileDefenseShip,
+  UnitType.HangarShip,
 ] as const);
 
 /** Maximum number of ships allowed in a single fleet. */
@@ -371,6 +387,10 @@ export interface UnitParamsMap {
   };
 
   [UnitType.MissileDefenseShip]: {
+    patrolTile: TileRef;
+  };
+
+  [UnitType.HangarShip]: {
     patrolTile: TileRef;
   };
 

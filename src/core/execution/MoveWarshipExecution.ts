@@ -18,7 +18,7 @@ export class MoveWarshipExecution implements Execution {
     const newPatrolTileWaterComponent = mg.getWaterComponent(this.position);
     // Cache warship list and build a lookup map — avoids repeated iteration
     const warshipMap = new Map(
-      this.owner.units(...WarShips.types).map((u) => [u.id(), u]),
+      this.owner.units(WarShips.types).map((u) => [u.id(), u]),
     );
     // Deduplicate ids so each warship is only moved once
     const dedupedIds = [...new Set(this.unitIds)];

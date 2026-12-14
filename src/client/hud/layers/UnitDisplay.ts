@@ -21,6 +21,7 @@ import {
   defensePostIcon,
   factoryIcon,
   goldCoinIcon,
+  hangarShipIcon,
   hydrogenBombIcon,
   mirvIcon,
   missileCarrierIcon,
@@ -49,6 +50,7 @@ export class UnitDisplay extends LitElement implements Controller {
   private _samLauncher = 0;
   private _missileShips = 0;
   private _missileDefenseShips = 0;
+  private _hangarShips = 0;
   private _tollhouses = 0;
   private _railroadCenters = 0;
   private allDisabled = false;
@@ -152,6 +154,7 @@ export class UnitDisplay extends LitElement implements Controller {
       case UnitType.Warship:
       case UnitType.MissileShip:
       case UnitType.MissileDefenseShip:
+      case UnitType.HangarShip:
         return (
           this.cost(item) <= (player?.gold() ?? 0n) &&
           (player?.units(UnitType.Port).length ?? 0) > 0
@@ -184,6 +187,7 @@ export class UnitDisplay extends LitElement implements Controller {
     this._missileDefenseShips = player.totalUnitLevels(
       UnitType.MissileDefenseShip,
     );
+    this._hangarShips = player.totalUnitLevels(UnitType.HangarShip);
     this._tollhouses = player.totalUnitLevels(UnitType.Tollhouse);
     this._railroadCenters = this.railroadCenterLevels();
     this.requestUpdate();
@@ -310,25 +314,32 @@ export class UnitDisplay extends LitElement implements Controller {
                 this.keybinds["BuildAACarrier"]?.key ?? "CapsLock+3",
               )}
               ${this.renderUnitItem(
+                hangarShipIcon,
+                this._hangarShips,
+                UnitType.HangarShip,
+                "hangar_ship",
+                this.keybinds["BuildHangar"]?.key ?? "CapsLock+4",
+              )}
+              ${this.renderUnitItem(
                 atomBombIcon,
                 null,
                 UnitType.AtomBomb,
                 "atom_bomb",
-                this.keybinds["buildAtomBomb"]?.key ?? "CapsLock+4",
+                this.keybinds["buildAtomBomb"]?.key ?? "CapsLock+5",
               )}
               ${this.renderUnitItem(
                 hydrogenBombIcon,
                 null,
                 UnitType.HydrogenBomb,
                 "hydrogen_bomb",
-                this.keybinds["buildHydrogenBomb"]?.key ?? "CapsLock+5",
+                this.keybinds["buildHydrogenBomb"]?.key ?? "CapsLock+6",
               )}
               ${this.renderUnitItem(
                 mirvIcon,
                 null,
                 UnitType.MIRV,
                 "mirv",
-                this.keybinds["buildMIRV"]?.key ?? "CapsLock+6",
+                this.keybinds["buildMIRV"]?.key ?? "CapsLock+7",
               )}
             </div>
           </div>
@@ -439,6 +450,7 @@ export class UnitDisplay extends LitElement implements Controller {
                 );
                 break;
               case UnitType.Warship:
+              case UnitType.HangarShip:
                 this.eventBus?.emit(new ToggleStructureEvent([UnitType.Port]));
                 break;
               default:

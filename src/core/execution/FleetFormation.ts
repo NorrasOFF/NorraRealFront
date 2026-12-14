@@ -20,6 +20,7 @@ export function formationSpacing(formation: FleetFormation): number {
 
 /**
  * Priority of a ship inside a fleet; lower number = higher priority:
+ *   0 Hangar (support ship)
  *   1 MissileDefenseShip (SAM)
  *   2 MissileShip
  *   3 Warship
@@ -28,9 +29,21 @@ export function formationSpacing(formation: FleetFormation): number {
  * centre) and for trimming an over-sized fleet selection.
  */
 export function fleetShipPriority(type: UnitType): number {
+  if (type === UnitType.HangarShip) return 0;
   if (type === UnitType.MissileDefenseShip) return 1;
   if (type === UnitType.MissileShip) return 2;
   return 3;
+}
+
+/**
+ * Fleet members that are not currently detached to heal at a Hangar. A ship
+ * with `healingHangarId` set has left its formation slot and must not be
+ * re-slotted until it has finished repairing.
+ */
+export function nonHealingFleetShips(ships: Unit[]): Unit[] {
+  return ships.filter(
+    (ship) => ship.warshipState().healingHangarId === undefined,
+  );
 }
 
 /**
@@ -172,6 +185,19 @@ export function shipRandomSeed(tick: number, bulkSpawnIndex?: number): number {
 }
 
 /**
+ * Whether a ship is currently healing at a Hangar. Such a ship has left its
+ * formation and must not be pulled back into one (including by an escorting
+ * transport) until healing finishes.
+ *
+ * Read structurally so this compiles whether or not the parallel Hangar change
+ * has added `healingHangarId` to `WarshipState` yet.
+ */
+export function isShipHealingAtHangar(ship: Unit): boolean {
+  const state = ship.warshipState() as { healingHangarId?: number };
+  return state.healingHangarId !== undefined;
+}
+
+/**
  * The formation mode shared by a group of ships. Ships that are not in a fleet
  * have no mode; a mixed selection falls back to `tight` (the rigid, historical
  * behavior).
@@ -283,7 +309,9 @@ export function assignFleetFormation(
   anchor: TileRef,
   formation?: FleetFormation,
 ): void {
-  const members = ships;
+  // Ships detached to a Hangar keep their own movement/patrol tile until they
+  // are fully repaired; they must not be pulled back into a formation slot.
+  const members = nonHealingFleetShips(ships);
   if (members.length === 0) return;
 
   const mode = formation ?? fleetFormationOf(members);

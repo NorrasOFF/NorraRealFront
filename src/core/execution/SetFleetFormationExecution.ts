@@ -22,7 +22,7 @@ export class SetFleetFormationExecution implements Execution {
 
   init(mg: Game): void {
     const ships = this.player
-      .units(...WarShips.types)
+      .units(WarShips.types)
       .filter((u) => u.isActive() && u.fleetId() === this.fleetId);
 
     if (ships.length === 0) {

@@ -1,4 +1,5 @@
 import { CreateFleetExecution } from "../../src/core/execution/CreateFleetExecution";
+import { fleetShipPriority } from "../../src/core/execution/FleetFormation";
 import {
   Game,
   MAX_FLEET_SIZE,
@@ -113,5 +114,12 @@ describe("fleet cap", () => {
       .filter((u) => u.fleetId() !== undefined);
     expect(fleetMembers).toHaveLength(MAX_FLEET_SIZE);
     expect(fleetMembers).toHaveLength(30);
+  });
+
+  test("fleetShipPriority orders Hangar > SAM > missile > warship", () => {
+    expect(fleetShipPriority(UnitType.HangarShip)).toBe(0);
+    expect(fleetShipPriority(UnitType.MissileDefenseShip)).toBe(1);
+    expect(fleetShipPriority(UnitType.MissileShip)).toBe(2);
+    expect(fleetShipPriority(UnitType.Warship)).toBe(3);
   });
 });

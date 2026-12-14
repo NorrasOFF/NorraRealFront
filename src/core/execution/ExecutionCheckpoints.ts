@@ -20,6 +20,10 @@ import {
   DoomsdayClockExecutionCheckpoint,
 } from "./DoomsdayClockExecution";
 import { FactoryExecution } from "./FactoryExecution";
+import {
+  HangarShipExecution,
+  HangarShipExecutionCheckpoint,
+} from "./HangarShipExecution";
 import { MirvExecution, MirvExecutionCheckpoint } from "./MIRVExecution";
 import {
   MissileDefenseShipExecution,
@@ -364,6 +368,15 @@ export function restoreExecution(
       const warship = game.unit(data.warshipId);
       if (warship === undefined) return undefined;
       const exec = new MissileDefenseShipExecution(warship);
+      if (!exec.restoreCheckpoint(game, data)) return undefined;
+      return exec;
+    }
+    case "hangar_ship": {
+      const data = cp.data as HangarShipExecutionCheckpoint;
+      if (data.warshipId === null) return undefined;
+      const warship = game.unit(data.warshipId);
+      if (warship === undefined) return undefined;
+      const exec = new HangarShipExecution(warship);
       if (!exec.restoreCheckpoint(game, data)) return undefined;
       return exec;
     }

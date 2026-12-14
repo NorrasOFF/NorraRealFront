@@ -93,7 +93,8 @@ const HOTKEY_FALLBACKS = {
   buildTollhouse: "7",
   buildRailroadCenter: "8",
   buildWarship: "CapsLock+1",
-  buildAtomBomb: "CapsLock+4",
+  buildHangar: "CapsLock+4",
+  buildAtomBomb: "CapsLock+5",
 } as const;
 
 @customElement("tutorial-panel")

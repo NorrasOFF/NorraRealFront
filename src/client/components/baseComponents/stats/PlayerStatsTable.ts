@@ -11,8 +11,8 @@ import { renderNumber, translateText } from "../../../Utils";
 // Display order for the buildings table. Declared as a Record rather than a
 // bare array so `satisfies` fails compilation when a structure is added to
 // `otherUnits` without being placed here — a standalone type-level assertion
-// would trip no-unused-vars. "wshp" is the one deliberate omission: warships
-// are not buildings and have their own section below.
+// would trip no-unused-vars. "wshp"/"mshp"/"mdsh"/"hngr" are the deliberate
+// omissions: ships are not buildings and have their own section below.
 const BUILDING_ORDER = {
   city: 1,
   port: 2,
@@ -23,7 +23,7 @@ const BUILDING_ORDER = {
   saml: 7,
   railc: 8,
 } as const satisfies Record<
-  Exclude<(typeof otherUnits)[number], "wshp" | "mshp" | "mdsh">,
+  Exclude<(typeof otherUnits)[number], "wshp" | "mshp" | "mdsh" | "hngr">,
   number
 >;
 
@@ -47,6 +47,7 @@ const UNIT_LABEL_KEYS = {
   wshp: "unit_type.warship",
   mshp: "unit_type.missile_ship",
   mdsh: "unit_type.missile_defense_ship",
+  hngr: "unit_type.hangar_ship",
   railc: "unit_type.railroad_center",
   abomb: "unit_type.atom_bomb",
   hbomb: "unit_type.hydrogen_bomb",
@@ -71,8 +72,8 @@ type StatsRow = {
  * One section: a heading, column headers, and rows.
  *
  * The leading label column exists only when a section has rows worth naming —
- * six buildings, two ship types. A single-row section is named by its heading
- * instead, rather than padding the row with a filler "Count" cell.
+ * eight buildings, four ship types. A single-row section is named by its
+ * heading instead, rather than padding the row with a filler "Count" cell.
  *
  * That name column is left-aligned; every value column is centred.
  */
@@ -175,9 +176,29 @@ export class PlayerStatsTable extends LitElement {
           })),
           "player_stats_table.building",
         )}
-        ${statsSection("player_stats_table.warship_stats", UNIT_COLUMNS, [
-          { values: slots(stats?.units?.wshp, 4) },
-        ])}
+        ${statsSection(
+          "player_stats_table.warship_stats",
+          UNIT_COLUMNS,
+          [
+            {
+              label: UNIT_LABEL_KEYS.wshp,
+              values: slots(stats?.units?.wshp, 4),
+            },
+            {
+              label: UNIT_LABEL_KEYS.mshp,
+              values: slots(stats?.units?.mshp, 4),
+            },
+            {
+              label: UNIT_LABEL_KEYS.mdsh,
+              values: slots(stats?.units?.mdsh, 4),
+            },
+            {
+              label: UNIT_LABEL_KEYS.hngr,
+              values: slots(stats?.units?.hngr, 4),
+            },
+          ],
+          "player_stats_table.ship_type",
+        )}
         ${statsSection(
           "player_stats_table.ship_arrivals",
           [

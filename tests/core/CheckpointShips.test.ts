@@ -1,3 +1,5 @@
+import { assignFleetFormation } from "../../src/core/execution/FleetFormation";
+import { HangarShipExecution } from "../../src/core/execution/HangarShipExecution";
 import { MissileDefenseShipExecution } from "../../src/core/execution/MissileDefenseShipExecution";
 import { MissileShipExecution } from "../../src/core/execution/MissileShipExecution";
 import { SpawnExecution } from "../../src/core/execution/SpawnExecution";
@@ -260,6 +262,44 @@ describe("B2 ship checkpoints", () => {
     const { game: restored } = await buildGame();
     restored.restoreFromCheckpoint(checkpoint!);
     expect(restored.units(UnitType.MissileDefenseShip)).toHaveLength(1);
+
+    const actualHashes = drainHashes(restored, 40);
+    expect(actualHashes).toEqual(expectedHashes);
+  });
+
+  test("restores a Hangar Ship and its detached healer with identical hashes", async () => {
+    const { game: original, alphaId } = await buildPortGame();
+    const alpha = original.player(alphaId);
+
+    const hangar = alpha.buildUnit(UnitType.HangarShip, original.ref(9, 2), {
+      patrolTile: original.ref(9, 2),
+    });
+    const warship = alpha.buildUnit(UnitType.Warship, original.ref(10, 2), {
+      patrolTile: original.ref(10, 2),
+    });
+    for (const ship of [hangar, warship]) ship.setFleetId(11);
+    assignFleetFormation(original, [hangar, warship], hangar.tile());
+    warship.modifyHealth(200 - warship.health());
+
+    original.addExecution(new HangarShipExecution(hangar));
+    executeTicks(original, 6);
+    expect(original.units(UnitType.HangarShip)).toHaveLength(1);
+    expect(warship.warshipState().healingHangarId).toBe(hangar.id());
+
+    const checkpoint = original.checkpoint();
+    expect(checkpoint).toBeDefined();
+
+    const expectedHashes = drainHashes(original, 40);
+    expect(expectedHashes.length).toBeGreaterThan(0);
+
+    const { game: restored } = await buildGame();
+    restored.restoreFromCheckpoint(checkpoint!);
+    expect(restored.units(UnitType.HangarShip)).toHaveLength(1);
+    expect(restored.units(UnitType.Warship)).toHaveLength(1);
+    const restoredWarship = restored.units(UnitType.Warship)[0];
+    expect(restoredWarship.warshipState().healingHangarId).toBe(
+      restored.units(UnitType.HangarShip)[0].id(),
+    );
 
     const actualHashes = drainHashes(restored, 40);
     expect(actualHashes).toEqual(expectedHashes);

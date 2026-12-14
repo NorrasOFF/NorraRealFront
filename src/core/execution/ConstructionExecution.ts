@@ -4,6 +4,7 @@ import { TileRef } from "../game/GameMap";
 import { CityExecution } from "./CityExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
 import { FactoryExecution } from "./FactoryExecution";
+import { HangarShipExecution } from "./HangarShipExecution";
 import { MirvExecution } from "./MIRVExecution";
 import { MissileDefenseShipExecution } from "./MissileDefenseShipExecution";
 import { MissileShipExecution } from "./MissileShipExecution";
@@ -203,6 +204,19 @@ export class ConstructionExecution implements Execution {
         for (let i = 0; i < count; i++) {
           this.mg.addExecution(
             new MissileDefenseShipExecution({
+              owner: player,
+              patrolTile: this.tile,
+              bulkSpawnIndex: count > 1 ? i : undefined,
+            }),
+          );
+        }
+        break;
+      }
+      case UnitType.HangarShip: {
+        const count = this.amount ?? 1;
+        for (let i = 0; i < count; i++) {
+          this.mg.addExecution(
+            new HangarShipExecution({
               owner: player,
               patrolTile: this.tile,
               bulkSpawnIndex: count > 1 ? i : undefined,

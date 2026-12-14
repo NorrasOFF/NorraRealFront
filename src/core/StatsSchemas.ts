@@ -39,6 +39,7 @@ export const otherUnits = [
   "toll",
   "mshp",
   "mdsh",
+  "hngr",
   "railc",
 ] as const;
 export const OtherUnitSchema = z.enum(otherUnits);
@@ -54,6 +55,7 @@ export type OtherUnitType =
   | UnitType.Tollhouse
   | UnitType.MissileShip
   | UnitType.MissileDefenseShip
+  | UnitType.HangarShip
   | UnitType.RailroadCenter;
 
 export const unitTypeToOtherUnit = {
@@ -67,6 +69,7 @@ export const unitTypeToOtherUnit = {
   [UnitType.Tollhouse]: "toll",
   [UnitType.MissileShip]: "mshp",
   [UnitType.MissileDefenseShip]: "mdsh",
+  [UnitType.HangarShip]: "hngr",
   [UnitType.RailroadCenter]: "railc",
 } as const satisfies Record<OtherUnitType, OtherUnit>;
 
